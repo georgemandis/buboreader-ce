@@ -18,6 +18,7 @@ Everywhere: `j`/`k` or arrows move, `Enter` opens (`o` too, in post lists), `Esc
 - `y`: copy the post link to your clipboard. The "Open in browser" line under an article is a link in terminals that support them.
 - `i`: view the post's images, with their alt text and captions; `n`/`p` or the arrow keys cycle; Esc, `i` or `q` closes. The footer shows `i` only when a post has images, with the count.
 - `a`, `e`, `d` in Feeds: add, edit, delete a feed. `r` refreshes the feed under the cursor, or retries it if it is stalled or disabled.
+- `i` in Feeds: import your feeds and starred posts from Feedbin, FreshRSS, Miniflux, The Old Reader or BazQux. What you type is used once and never stored. Stars whose feed you don't follow go to Imported stars.
 
 {{saved-searches}}Settings holds mouse support, themes, the five-second auto-read, link rendering, how wide article text runs on a wide terminal (Text width: full, 100, 80 or 66 columns), what a post with no title shows (`(untitled)`, or the start of its text) and your name. Settings → Owl designs the owl beside the menu{{owl-note}}: `j`/`k` pick ears, eyes, prop, colours or quip, `h`/`l` change it, `r` rolls a random owl, `Enter` saves. On the Quip row you type up to 12 characters and the arrows move. With the mouse on, the terminal hands clicks to Bubo, so hold ⌘ and Shift while clicking to let the terminal open a link (⌘ alone when the mouse is off); a plain click on a link copies it instead.
 

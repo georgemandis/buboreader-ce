@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import * as q from "../db/queries";
-import { parseOpml } from "./opml";
+import { parseOpml, type OpmlFeed } from "./opml";
 import { fetchFeed, type FetchResult } from "./fetcher";
 import { recordFetchOutcome } from "./outcome";
 import { hasCredentials, maskCredentials, authRefusal, AUTH_UNSUPPORTED } from "./authenticated";
@@ -37,7 +37,11 @@ export interface ImportOptions {
 }
 
 export async function importOpml(db: Database, userId: string, xml: string, ctx: SessionContext, opts: ImportOptions = {}): Promise<ImportResult> {
-  const feeds = parseOpml(xml);
+  return importFeeds(db, userId, parseOpml(xml), ctx, opts);
+}
+
+/** Feeds from anywhere (an OPML file, another reader's subscription list): add the new ones and fetch them. */
+export async function importFeeds(db: Database, userId: string, feeds: OpmlFeed[], ctx: SessionContext, opts: ImportOptions = {}): Promise<ImportResult> {
   const result: ImportResult = { found: feeds.length, imported: 0, fetched: 0, failed: 0, pending: 0, newPosts: 0, skippedAtCap: 0, locked: [] };
   if (feeds.length === 0) return result;
   // Password-protected feeds are left out and listed; everything else is imported as usual.

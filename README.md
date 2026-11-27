@@ -35,7 +35,7 @@ Run locally, `bubo` is the same TUI and CLI without the SSH layer.
 - Articles rendered as styled text, with links, code blocks and images (Kitty, iTerm2, Sixel or Unicode half-blocks)
 - Stars, read tracking, and a `/` filter language with saved searches on the Home screen
 - Full-text search across everything you have fetched
-- OPML import and export
+- OPML import and export, and a direct import of feeds and starred posts from Feedbin, FreshRSS, Miniflux, The Old Reader and BazQux (Feeds → `i`)
 - EPUB and single-page HTML digests, to read later or send to an e-reader
 - Feed health: a feed that keeps failing is fetched less often and tells you why, and a host that sends 429s is backed off
 - Themes, mouse support, clickable links and an owl you can design

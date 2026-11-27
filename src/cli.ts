@@ -17,6 +17,7 @@ import { feedRoom, limitsFor, LIMIT_MESSAGES } from "./edition/limits";
 import { beforeCommand, runExtraCommand, extraCommandNames, afterUpdate, type Denied, type CommandContext } from "./edition/commands";
 import { buildHtml } from "./epub/html";
 import { remoteCommand } from "./edition/identity";
+import { isLocalFeed } from "./imports/stars-place";
 
 export type GlobalFlags = EditionFlags & {
   db?: string;
@@ -250,7 +251,7 @@ async function cmdImport(db: Database, userId: string, args: string[], stdin: st
 }
 
 function cmdExport(db: Database, userId: string): string {
-  const subs = q.getUserSubscriptions(db, userId);
+  const subs = q.getUserSubscriptions(db, userId).filter(s => !isLocalFeed(s.url));   // Imported stars is this reader's own, not a feed
   return generateOpml(subs.map(s => ({
     url: s.url,
     title: s.title || s.url,

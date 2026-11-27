@@ -5,6 +5,12 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.23.0 — 2026-11-27
+
+- Import from another reader: on the Feeds screen press `i` to bring your feeds and your starred posts over from Feedbin, FreshRSS, Miniflux, The Old Reader or BazQux. Your folders become categories, and your stars arrive starred. What you type is used once and never stored.
+- Stars from feeds you no longer follow are kept together in Imported stars, which shows on the Feeds screen.
+- A FreshRSS or Miniflux server on your own network needs `BUBO_ALLOW_PRIVATE_ADDRESSES=1`, as feeds there do.
+
 ## 0.22.2 — 2026-11-27
 
 - **Check this if your feeds are on your own network.** The server now fetches feeds, OPML files and images only from public internet addresses, never `localhost` or a private network, so a reader cannot point it at machines only it can reach. To read feeds from your own network, start the server with `BUBO_ALLOW_PRIVATE_ADDRESSES=1`.

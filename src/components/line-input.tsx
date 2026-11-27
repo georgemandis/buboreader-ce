@@ -32,10 +32,12 @@ interface Props {
   max?: number;
   /** A dim completion shown after the cursor when it sits at the end. */
   ghost?: string | null;
+  /** Show a dot for each character (a password). */
+  mask?: boolean;
 }
 
 /** A drop-in for ink-text-input with a real cursor and readline keys. */
-export function LineInput({ value, onChange, onSubmit, focus = true, placeholder, max, ghost }: Props) {
+export function LineInput({ value, onChange, onSubmit, focus = true, placeholder, max, ghost, mask = false }: Props) {
   const [cursor, setCursor] = useState(value.length);
   // A value we did not produce (a Tab completion, a prefilled draft, a reset) puts the cursor at its end.
   const ours = useRef(value);
@@ -51,7 +53,7 @@ export function LineInput({ value, onChange, onSubmit, focus = true, placeholder
   }, { isActive: focus });
 
   if (!value && placeholder) return <Text>{focus ? <Text inverse> </Text> : null}<Text dimColor>{placeholder}</Text></Text>;
-  return <LineText value={value} cursor={cursor} showCursor={focus} ghost={ghost} />;
+  return <LineText value={mask ? "•".repeat([...value].length) : value} cursor={cursor} showCursor={focus} ghost={mask ? null : ghost} />;
 }
 
 export default LineInput;

@@ -23,6 +23,8 @@ import { useChrome, type Hint } from "../components/chrome";
 import { relativeAge } from "../render/dates";
 import { plural } from "../render/plural";
 import { isBack, isHalfDown, isHalfUp } from "../input/keys";
+import { isLocalFeed, IMPORTED_STARS } from "../imports/stars-place";
+import { ReaderImportView } from "../components/reader-import-view";
 
 const padCut = (s: string, n: number) => { const c = Array.from(s); return c.length > n ? c.slice(0, Math.max(0, n - 1)).join("") + "…" : s + " ".repeat(n - c.length); };
 
@@ -40,7 +42,7 @@ interface FeedsScreenProps {
   fetchers?: { fetchFeed: typeof fetchFeed; discoverFeeds: typeof discoverFeeds; fetchOpml?: typeof fetchOpml };
 }
 
-type FeedsMode = "browse" | "addUrl" | "queue" | "selectFeed" | "confirmDelete" | "edit";
+type FeedsMode = "browse" | "addUrl" | "queue" | "selectFeed" | "confirmDelete" | "edit" | "import";
 type QueueItem = { url: string; status: "pending" | "working" | "ok" | "fail" | "skipped"; note: string };
 
 /** URLs from a paste: split on newlines, spaces and commas; trimmed, deduped, `https://` added when there is no scheme. */
@@ -69,6 +71,7 @@ const monthDay = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString
 /** The line under the list for the selected feed: why it is stalled or disabled, or the last error, or the free-tier pause. */
 export function healthLine(sub: q.SubscriptionRow | null): string {
   if (!sub) return " ";
+  if (isLocalFeed(sub.url)) return "Kept from your old reader: starred posts whose feed you don't follow. Never fetched; removing it removes them.";
   if (sub.fetchState === "stalled") return `Stalled since ${monthDay(sub.stateSince)} (${kindLabel(sub.lastErrorKind)}). Probed daily. r retries now.`;
   if (sub.fetchState === "disabled") return `Disabled since ${monthDay(sub.stateSince)} after a month of failures (${kindLabel(sub.lastErrorKind)}). r retries now.`;
   if (sub.lastError) return `Last attempt failed ${relativeAge(sub.lastFetched ?? "") || "?"} ago: ${sub.lastError}`;
@@ -262,12 +265,14 @@ export function FeedsScreen({ db, userId, onBack, onViewFeed, ctx = LOCAL_CONTEX
     if (mode === "confirmDelete") return [];
     if (filterEditing) return [{ key: "Enter", label: "keep", priority: 0 }, { key: "Tab", label: "complete", priority: 3 }, { key: "Esc", label: "clear", priority: 0 }];
     const retry: Hint[] = selectedSub ? [{ key: "r", label: selectedSub.fetchState !== "live" ? "retry" : "refresh", priority: selectedSub.fetchState !== "live" ? 2 : 5 }] : [];
-    return [{ key: "j/k", label: "move", priority: 1 }, { key: "Enter", label: "open", priority: 1 }, ...retry, { key: "a", label: "add", priority: 2 }, { key: "e", label: "edit", priority: 4 }, { key: "d", label: "remove", priority: 4 }, { key: "/", label: "filter", priority: 3 }, { key: "^d/^u", label: "½ page", priority: 7 }, { key: "g/G", label: "top/end", priority: 7 }, ESC];
+    return [{ key: "j/k", label: "move", priority: 1 }, { key: "Enter", label: "open", priority: 1 }, ...retry, { key: "a", label: "add", priority: 2 }, { key: "i", label: "import", priority: 3 }, { key: "e", label: "edit", priority: 4 }, { key: "d", label: "remove", priority: 4 }, { key: "/", label: "filter", priority: 3 }, { key: "^d/^u", label: "½ page", priority: 7 }, { key: "g/G", label: "top/end", priority: 7 }, ESC];
   }, [mode, filterEditing, queueDone, selectedSub?.fetchState]);
-  useChrome({ breadcrumbs: mode === "addUrl" || mode === "queue" || mode === "selectFeed" ? ["Feeds", "Add feed"] : mode === "edit" ? ["Feeds", "Edit feed"] : ["Feeds"], hints });
+  // The import view publishes its own hints; leaving ours out lets them stand.
+  useChrome({ breadcrumbs: mode === "addUrl" || mode === "queue" || mode === "selectFeed" ? ["Feeds", "Add feed"] : mode === "edit" ? ["Feeds", "Edit feed"] : mode === "import" ? ["Feeds", "Import"] : ["Feeds"], ...(mode === "import" ? {} : { hints }) });
 
   useInput((input, key) => {
     if (isMouseReport(input)) return;
+    if (mode === "import") return;                      // the import view owns the keys
     if (mode === "addUrl") {
       if (key.escape) setMode("browse");              // TextInput owns the rest
       return;
@@ -300,7 +305,9 @@ export function FeedsScreen({ db, userId, onBack, onViewFeed, ctx = LOCAL_CONTEX
       const half = Math.max(1, Math.floor((rows - 8) / 2));
       if (isHalfDown(input, key)) { setSelectedIndex(i => Math.min(i + half, Math.max(0, subs.length - 1))); return; }
       if (isHalfUp(input, key)) { setSelectedIndex(i => Math.max(i - half, 0)); return; }
+      if ((input === "r" || input === "e") && selectedSub && isLocalFeed(selectedSub.url)) { flash(`${IMPORTED_STARS} is kept here: nothing to fetch or edit.`); return; }
       if (input === "r" && selectedSub) { void (selectedSub.fetchState === "live" ? refreshFeed(selectedSub) : retryFeed(selectedSub)); return; }
+      if (input === "i") { setMode("import"); return; }
       if (input === "a") {
         if (feedRoom(db, userId, ctx) === 0) {
           flash(LIMIT_MESSAGES.feeds);
@@ -334,6 +341,10 @@ export function FeedsScreen({ db, userId, onBack, onViewFeed, ctx = LOCAL_CONTEX
   });
 
   // Add URL mode
+  if (mode === "import") {
+    return <ReaderImportView db={db} userId={userId} ctx={ctx} fetcher={u => fetchers.fetchFeed(u)} onDone={() => { setMode("browse"); setRefreshKey(k => k + 1); }} />;
+  }
+
   if (mode === "addUrl") {
     return (
       <Box flexDirection="column" paddingX={2}>
