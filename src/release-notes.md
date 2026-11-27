@@ -5,6 +5,11 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.23.3 — 2026-11-27
+
+- Feeds on WordPress.com and the sites it hosts add and update again. They had been refused by mistake since 0.22.2.
+- Docker: the scheduled feed fetcher now gets the server's `BUBO_` settings, so with `BUBO_ALLOW_PRIVATE_ADDRESSES=1` a feed on your own network keeps updating, not just adding.
+
 ## 0.23.2 — 2026-11-27
 
 - Importing from another reader a second time now says plainly that you already follow its feeds.

@@ -22,27 +22,29 @@ export class NotPublicError extends Error {
 
 const MAX_REDIRECTS = 5;
 
-function v4Private(a: number, b: number): boolean {
+function v4Private(a: number, b: number, c: number): boolean {
   return a === 0 || a === 10 || a === 127 || a >= 224          // this network, private, loopback, multicast and reserved
     || (a === 100 && b >= 64 && b <= 127)                       // carrier-grade NAT
     || (a === 169 && b === 254)                                 // link-local (cloud metadata lives here)
     || (a === 172 && b >= 16 && b <= 31)
     || (a === 192 && b === 168)
-    || (a === 192 && b === 0)                                   // IETF protocol assignments
-    || (a === 198 && (b === 18 || b === 19));                   // benchmarking
+    || (a === 192 && b === 0 && (c === 0 || c === 2))           // IETF protocol assignments (192.0.0.0/24) and documentation (192.0.2.0/24): the rest of 192.0 is public
+    || (a === 198 && (b === 18 || b === 19))                    // benchmarking
+    || (a === 198 && b === 51 && c === 100)                     // documentation
+    || (a === 203 && b === 0 && c === 113);                     // documentation
 }
 
 /** Whether an IP address is anywhere but the public internet. Not an IP address at all counts as private. */
 export function addressIsPrivate(ip: string): boolean {
   const kind = isIP(ip);
-  if (kind === 4) { const [a, b] = ip.split(".").map(Number); return v4Private(a!, b!); }
+  if (kind === 4) { const [a, b, c] = ip.split(".").map(Number); return v4Private(a!, b!, c!); }
   if (kind !== 6) return true;
   const lower = ip.toLowerCase();
   // An IPv4 address written as IPv6 (::ffff:a.b.c.d or ::ffff:hhhh:hhhh) is judged as IPv4.
   const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped) return addressIsPrivate(mapped[1]!);
   const mappedHex = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (mappedHex) { const hi = parseInt(mappedHex[1]!, 16); return v4Private(hi >> 8, hi & 255); }
+  if (mappedHex) { const hi = parseInt(mappedHex[1]!, 16), lo = parseInt(mappedHex[2]!, 16); return v4Private(hi >> 8, hi & 255, lo >> 8); }
   if (lower === "::" || lower === "::1") return true;
   const first = parseInt(lower.split(":")[0] || "0", 16);
   return (first & 0xfe00) === 0xfc00     // unique local (fc00::/7; a hosting provider's private network)

@@ -118,7 +118,7 @@ The server listens on port 2222. Keep the host key somewhere safe: if it changes
 
 ### Restarting without cutting people off
 
-`bubo-server drain --seconds 60 --version 1.2.0` warns every open session that the server is about to restart, refuses new ones, and lets each reader's TUI save its place and exit at the deadline. `bubo-server undrain` cancels it. With Docker, run it as `docker compose exec bubo bubo-server drain`. Stopping the server without a drain still works; readers just lose the article they had open.
+`bubo-server drain --seconds 60 --version 1.2.0` warns every open session that the server is about to restart, refuses new reader sessions (one-off commands such as `ssh bubo stats` still work), and lets each reader's TUI save its place and exit at the deadline. `bubo-server undrain` cancels it. With Docker, run it as `docker compose exec bubo bubo-server drain`. Stopping the server without a drain still works; readers just lose the article they had open.
 
 ## The CLI
 

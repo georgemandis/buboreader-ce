@@ -56,3 +56,13 @@ describe("guardedFetch", () => {
     expect(await res.text()).toBe("<rss/>");
   });
 });
+
+test("192.0.x.x is public apart from its two small reserved blocks (WordPress.com serves blogs from 192.0.64.0/18)", () => {
+  expect(addressIsPrivate("192.0.66.2")).toBe(false);     // 9to5mac.com, 2026-11-27
+  expect(addressIsPrivate("192.0.78.24")).toBe(false);
+  expect(addressIsPrivate("::ffff:192.0.66.2")).toBe(false);
+  expect(addressIsPrivate("192.0.0.1")).toBe(true);       // IETF protocol assignments, 192.0.0.0/24
+  expect(addressIsPrivate("192.0.2.1")).toBe(true);       // documentation, 192.0.2.0/24
+  expect(addressIsPrivate("198.51.100.7")).toBe(true);    // documentation
+  expect(addressIsPrivate("203.0.113.7")).toBe(true);     // documentation
+});
