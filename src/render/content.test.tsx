@@ -101,7 +101,7 @@ describe("wrapLines: the space at a break belongs to neither line", () => {
       .toEqual(["year, we pushed back to Friday, October 2.", "That was to give us all some room"]);
     expect(wrapLines("abc def ghi jk", 3)).toEqual(["abc", "def", "ghi", "jk"]);
   });
-  test("styled text too: the space can sit behind a colour code", () => {
+  test("styled text too: the space can sit behind a color code", () => {
     expect(wrapLines(`${B}bold words${b} and more`, 5).map(l => l.replace(/\x1b\[[0-9;]*m/g, ""))).toEqual(["bold", "words", "and", "more"]);
   });
   test("indentation the author wrote is kept: only the break's own space goes", () => {

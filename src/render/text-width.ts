@@ -18,4 +18,4 @@ export const capWidth = (available: number, cap: number): number => (cap > 0 ? M
 export const textWidthLabel = (w: number): string => (w > 0 ? `${w} columns` : "full");
 
 /** Left padding that puts a capped column in the middle of the space available (the full-screen reader). */
-export const centrePad = (available: number, cap: number): number => Math.max(0, Math.floor((available - capWidth(available, cap)) / 2));
+export const centerPad = (available: number, cap: number): number => Math.max(0, Math.floor((available - capWidth(available, cap)) / 2));

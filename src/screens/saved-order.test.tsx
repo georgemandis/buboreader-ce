@@ -16,7 +16,7 @@ beforeEach(() => { clearPostCache(); db = openDatabase(":memory:"); q.ensureUser
 afterEach(() => closeDatabase(db));
 const names = () => q.listSavedFilters(db, "u").map(f => f.name);
 
-test("new saves go to the end; moving swaps neighbours and stops at the ends", () => {
+test("new saves go to the end; moving swaps neighbors and stops at the ends", () => {
   const a = q.saveFilter(db, "u", "a", "x"); const b = q.saveFilter(db, "u", "b", "y"); const c = q.saveFilter(db, "u", "c", "z");
   expect(names()).toEqual(["a", "b", "c"]);
   expect(q.listSavedFilters(db, "u").every(f => f.kind === "search")).toBe(true);

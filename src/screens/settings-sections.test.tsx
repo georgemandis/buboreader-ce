@@ -43,7 +43,7 @@ test("the Owl row opens the designer", async () => {
   expect(s.lastFrame()).toContain("Owl: design your own");
   for (let i = 0; i < 14; i++) { if (/>\s+Owl:/.test(s.lastFrame())) break; await s.type("j"); }
   await s.type("\r");
-  expect(s.lastFrame()).toContain("Prop colour");
+  expect(s.lastFrame()).toContain("Prop color");
   await s.unmount();
 });
 

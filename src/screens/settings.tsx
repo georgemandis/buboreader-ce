@@ -129,7 +129,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
     { kind: "row", key: "saved", label: `Saved searches: ${savedCount}${savedNote}`, hint: "Searches saved with S from Posts or Search. Enter to open, reorder, remove or publish them." },
     { kind: "section", label: "Appearance" },
     { kind: "row", key: "theme", label: `Theme: ${getTheme(themeName).label}`, hint: "Enter cycles through the themes." },
-    ...(ownOwl ? [{ kind: "row" as const, key: "owl", label: "Owl: design your own", hint: holiday ? "Design your own owl. Today's holiday owl is visiting; yours is back after the holiday." : "Ears, eyes, a prop, colours and a quip for the owl on this page." }] : []),
+    ...(ownOwl ? [{ kind: "row" as const, key: "owl", label: "Owl: design your own", hint: holiday ? "Design your own owl. Today's holiday owl is visiting; yours is back after the holiday." : "Ears, eyes, a prop, colors and a quip for the owl on this page." }] : []),
     { kind: "row", key: "untitled", label: `Untitled posts: ${untitledMode === "text" ? "start of the text" : "(untitled)"}`, hint: "What a post with no title shows in lists and the reader." },
     { kind: "row", key: "textwidth", label: `Text width: ${textWidthLabel(textWidth)}`, hint: "How wide article text runs on a wide terminal." },
     { kind: "section", label: "Account" },

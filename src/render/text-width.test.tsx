@@ -5,7 +5,7 @@ import { test, expect } from "bun:test";
 import React from "react";
 import { openDatabase, closeDatabase } from "../db/database";
 import * as q from "../db/queries";
-import { TextWidthContext, TEXT_WIDTHS, capWidth, centrePad, textWidthLabel } from "./text-width";
+import { TextWidthContext, TEXT_WIDTHS, capWidth, centerPad, textWidthLabel } from "./text-width";
 import { FocusReader } from "../components/focus-reader";
 import { clearPostCache } from "./post-cache";
 import { readTextWidth, cycleTextWidth } from "../app-settings";
@@ -68,7 +68,7 @@ test("Settings has a Text width row that shows the current choice and asks for t
 });
 
 test("in the full-screen reader a capped article sits in the middle of the screen; the strip above stays put", async () => {
-  expect(centrePad(160, 66)).toBe(47); expect(centrePad(160, 0)).toBe(0); expect(centrePad(60, 66)).toBe(0);
+  expect(centerPad(160, 66)).toBe(47); expect(centerPad(160, 0)).toBe(0); expect(centerPad(60, 66)).toBe(0);
   clearPostCache();   // posts are cached by id for the life of the process
   const db = openDatabase(":memory:"); q.ensureUser(db, "u");
   const f = q.addFeed(db, "u", "https://x.example/f", "X", null);

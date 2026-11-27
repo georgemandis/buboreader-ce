@@ -17,7 +17,7 @@ test("a token is eight lowercase characters, round-trips, and says nothing about
     seen.add(t);
   }
   expect(seen.size).toBe(9);
-  // Neighbouring rows do not get neighbouring tokens.
+  // Neighboring rows do not get neighboring tokens.
   const a = encodePostId(db, "u", 59027), b = encodePostId(db, "u", 59028);
   expect([...a].filter((ch, i) => ch === b[i]).length).toBeLessThan(6);
   expect(encodePostId(db, "u", 59027)).toBe(a);        // stable: the same post keeps its token

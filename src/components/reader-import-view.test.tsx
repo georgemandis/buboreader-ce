@@ -17,7 +17,7 @@ const fakeSource = (opts: { refuse?: boolean } = {}): ReaderSource & { check(): 
   name: "Feedbin",
   check: async () => { if (opts.refuse) throw new ImportAuthError("Feedbin did not accept that email and password."); },
   subscriptions: async () => [{ url: "https://a.example/feed", title: "A", siteUrl: null, category: "Tech" }],
-  starred: async () => [{ id: "1", url: "https://gone.example/p", title: "Old favourite", publishedAt: null, feedUrl: null, content: "", author: null }],
+  starred: async () => [{ id: "1", url: "https://gone.example/p", title: "Old favorite", publishedAt: null, feedUrl: null, content: "", author: null }],
 });
 const fetcher = async () => ({ feed: { title: "A", siteUrl: null, items: [] }, etag: null, lastModified: null, redirectedUrl: null, notModified: false, error: null, status: 200, retryAfterSeconds: null }) as any;
 

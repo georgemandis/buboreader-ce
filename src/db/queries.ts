@@ -53,7 +53,7 @@ export function addFeed(
   siteUrl: string | null,
   category: string = "uncategorized"
 ): number {
-  // The last line of defence: every way in checks first and says so kindly; nothing may store such a URL (feeds/authenticated.ts).
+  // The last line of defense: every way in checks first and says so kindly; nothing may store such a URL (feeds/authenticated.ts).
   if (hasCredentials(url)) throw new AuthenticatedFeedError(url);
   return db.transaction(() => {
     db.run(

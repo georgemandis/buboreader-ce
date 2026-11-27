@@ -10,7 +10,7 @@ export const HOST_MAX_BYTES = 3 << 20;
 export const HOST_MAX_PIXELS = 12_000_000;
 export const TOO_LARGE_MESSAGE = "too large to show here; y copies the link";
 
-/** Width and height from the file's header (PNG, GIF, JPEG, WebP), without decoding it; null when not recognised. */
+/** Width and height from the file's header (PNG, GIF, JPEG, WebP), without decoding it; null when not recognized. */
 export function readDimensions(b: Uint8Array): { width: number; height: number } | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { width: v.getUint32(16), height: v.getUint32(20) };

@@ -36,7 +36,7 @@ describe("Settings owl", () => {
     const s = mount();
     await s.type("jjjjjj");                                  // layout → autoread, links, mouse, saved, theme, owl
     expect(s.lastFrame()).toContain("> Owl: design your own");
-    await s.type("\r"); expect(s.lastFrame()).toContain("Prop colour"); expect(s.lastFrame()).not.toContain("Stats");
+    await s.type("\r"); expect(s.lastFrame()).toContain("Prop color"); expect(s.lastFrame()).not.toContain("Stats");
     await s.type("l\r");
     expect(s.lastFrame()).toContain("  ^^^^^"); expect(s.lastFrame()).toContain("Stats");
     expect(readOwl(db, "u").ears).toBe("spikes");
@@ -45,9 +45,9 @@ describe("Settings owl", () => {
   test("u typed into the quip stays in the designer; u on a list row returns to Settings", async () => {
     const s = mount();
     await s.type("jjjjjj\r"); await s.type("jjjjj"); await s.type("u");
-    expect(s.lastFrame()).toContain("Prop colour"); expect(s.lastFrame()).toContain("hootu_");
+    expect(s.lastFrame()).toContain("Prop color"); expect(s.lastFrame()).toContain("hootu_");
     await s.type("\x1b[A"); await s.type("u");
-    expect(s.lastFrame()).toContain("Stats"); expect(s.lastFrame()).not.toContain("Prop colour");
+    expect(s.lastFrame()).toContain("Stats"); expect(s.lastFrame()).not.toContain("Prop color");
     expect(readOwl(db, "u")).toEqual(DEFAULT_DESIGN);       // back does not save
     await s.unmount();
   });

@@ -122,10 +122,10 @@ export function serializeDesign(d: OwlDesign): string {
 
 const art = (list: Part[], id: string) => (list.find(p => p.id === id) ?? list[0]).art;
 
-/** Five lines with the prop held apart, so it can take its own colour. */
+/** Five lines with the prop held apart, so it can take its own color. */
 export function designParts(d: OwlDesign): { lines: string[]; prop: string } {
   const quip = cleanQuip(d.quip);
-  // Centred under the owl the way "hoot" and "zzz" always were; long quips slide left.
+  // Centered under the owl the way "hoot" and "zzz" always were; long quips slide left.
   const indent = Math.max(0, Math.ceil((9 - quip.length) / 2));
   return {
     lines: [
@@ -145,7 +145,7 @@ export function designLines(d: OwlDesign): string[] {
   return lines.map((l, i) => (i === 1 && prop ? `${l}  ${prop}` : l));
 }
 
-/** Surprise me: new parts and colours, the quip kept. */
+/** Surprise me: new parts and colors, the quip kept. */
 export function randomDesign(current: OwlDesign, rand: () => number = Math.random): OwlDesign {
   const pick = <T,>(list: T[]): T => list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
   return { ears: pick(EARS).id, eyes: pick(EYES).id, prop: pick(PROPS).id, color: pick(OWL_COLORS), propColor: pick(OWL_COLORS), quip: current.quip };

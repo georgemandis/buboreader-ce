@@ -87,7 +87,7 @@ non-zero exit status; success is exit status 0.
   3. \`mark <id> <id> …\` for what you have dealt with, so the list shrinks.
   4. \`star <id>\` to keep something for the person whose account this is.
 
-Reading and marking are separate on purpose: you can summarise someone's
+Reading and marking are separate on purpose: you can summarize someone's
 unread posts without clearing their list. Only mark what they asked you to.
 
 ## Limits and manners

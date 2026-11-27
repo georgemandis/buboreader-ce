@@ -39,9 +39,9 @@ test("an OPML export leaves it out: no other reader could subscribe to it", asyn
 
 test("a post starred there shows in the reader's Starred list", () => {
   const feed = importedStarsFeed(db, "a");
-  q.upsertFeedItems(db, feed, [{ guid: "https://old.example/post", title: "An old favourite", link: "https://old.example/post", content: "<p>x</p>", summary: "", pubDate: "2019-05-01T00:00:00.000Z", author: null, imageUrl: null }] as any);
+  q.upsertFeedItems(db, feed, [{ guid: "https://old.example/post", title: "An old favorite", link: "https://old.example/post", content: "<p>x</p>", summary: "", pubDate: "2019-05-01T00:00:00.000Z", author: null, imageUrl: null }] as any);
   const id = (db.query("SELECT id FROM feed_items WHERE feed_id = ?").get(feed) as { id: number }).id;
   q.setStarred(db, "a", id, true);
-  expect(q.getUserPostList(db, "a", { filter: "starred" }).map(p => p.title)).toEqual(["An old favourite"]);
+  expect(q.getUserPostList(db, "a", { filter: "starred" }).map(p => p.title)).toEqual(["An old favorite"]);
   expect(q.getUserPostList(db, "b", { filter: "starred" })).toEqual([]);
 });

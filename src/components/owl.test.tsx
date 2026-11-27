@@ -26,14 +26,14 @@ test("Owl draws a design, prop included", async () => {
   expect(s.lastFrame()).toContain("_[_]_"); expect(s.lastFrame()).toContain("[O.O]  <3"); expect(s.lastFrame()).toContain("sir");
   await s.unmount();
 });
-test("a named colour is used, theme means accent, and it shows in Mono", async () => {
+test("a named color is used, theme means accent, and it shows in Mono", async () => {
   process.env.FORCE_COLOR = "1";
   const red = mountScreen(<ThemeProvider name="mono"><Owl kind={{ ...PRESETS.classic, color: "red", propColor: "theme" }} /></ThemeProvider>);
   expect(red.lastFrameRaw()).toContain("\x1b[31m");           // red owl even in Mono
-  expect(red.lastFrameRaw()).toMatch(/\[O\.O\]\x1b\[39m  <3/);  // the prop follows the theme: no colour in Mono
+  expect(red.lastFrameRaw()).toMatch(/\[O\.O\]\x1b\[39m  <3/);  // the prop follows the theme: no color in Mono
   await red.unmount();
   const plain = mountScreen(<ThemeProvider name="mono"><Owl kind={PRESETS.classic} /></ThemeProvider>);
-  expect(plain.lastFrameRaw()).not.toMatch(/\x1b\[3[0-7]m/);  // theme colour in Mono is no colour
+  expect(plain.lastFrameRaw()).not.toMatch(/\x1b\[3[0-7]m/);  // theme color in Mono is no color
   await plain.unmount();
   const accent = mountScreen(<ThemeProvider name="bubo"><Owl kind={{ ...PRESETS.classic, propColor: "red" }} /></ThemeProvider>);
   expect(accent.lastFrameRaw()).toContain("\x1b[36m");        // Bubo's accent is cyan

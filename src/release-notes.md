@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.23.1 — 2026-11-27
+
+- Bubo now spells things the American way throughout: color, behavior, favorite, centered.
+
 ## 0.23.0 — 2026-11-27
 
 - Import from another reader: on the Feeds screen press `i` to bring your feeds and your starred posts over from Feedbin, FreshRSS, Miniflux, The Old Reader or BazQux. Your folders become categories, and your stars arrive starred. What you type is used once and never stored.

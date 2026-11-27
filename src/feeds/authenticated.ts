@@ -22,7 +22,7 @@ export function hasCredentials(url: string): boolean {
   return USERINFO.test(url ?? "");
 }
 
-/** The URL with any credentials replaced by ***: safe to show, log or summarise. */
+/** The URL with any credentials replaced by ***: safe to show, log or summarize. */
 export function maskCredentials(url: string): string {
   return (url ?? "").replace(USERINFO, (_all, scheme: string | undefined, _userinfo: string, host: string) => `${scheme ?? ""}***@${host}`);
 }

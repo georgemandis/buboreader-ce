@@ -5,7 +5,7 @@ import { SERVICE } from "../edition/identity";
 // Single-file HTML digest: the EPUB chapter cleaner (script/style/meta tags,
 // event handlers and script URLs removed, relative URLs resolved) with remote
 // images left in place, not fetched. A strict CSP is the second line of
-// defence since this page is opened in a real browser.
+// defense since this page is opened in a real browser.
 export function buildHtml(posts: PostWithState[], opts: { title: string }): string {
   const sorted = [...posts].sort(
     (a, b) => (a.feedTitle || "").localeCompare(b.feedTitle || "") || (a.pubDate || "").localeCompare(b.pubDate || "")

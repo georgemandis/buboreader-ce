@@ -58,7 +58,7 @@ describe("renderHalfBlocks", () => {
     expect(lines[0].endsWith("\x1b[0m")).toBe(true);
     expect((lines[0].match(/▀/g) ?? []).length).toBe(2);
   });
-  test("odd heights render the last row with top colour only", () => {
+  test("odd heights render the last row with top color only", () => {
     const lines = renderHalfBlocks(solid(1, 3, () => [9, 9, 9]));
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("\x1b[38;2;9;9;9m\x1b[49m▀");

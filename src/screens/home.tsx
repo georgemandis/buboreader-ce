@@ -75,17 +75,17 @@ export function HomeScreen({ db, userId, ctx, lastTuiAt, notice, selection, onSe
   const [lateCounts, setLateCounts] = useState<Map<number, number>>(() => new Map());
   useEffect(() => {
     if (!runtime.hostMode) return;
-    let cancelled = false;
+    let canceled = false;
     const list = listSavedFilters(db, userId);
     const counts = new Map<number, number>();
     const step = (i: number) => {
-      if (cancelled) return;
+      if (canceled) return;
       if (i >= list.length) { setLateCounts(counts); return; }
       counts.set(list[i]!.id, savedSearchUnread(db, userId, list[i]!));
       setTimeout(() => step(i + 1), 0);
     };
     const t = setTimeout(() => step(0), 0);
-    return () => { cancelled = true; clearTimeout(t); };
+    return () => { canceled = true; clearTimeout(t); };
   }, [db, userId, tick]);
   const savedFilters = useMemo<SavedFilterEntry[]>(() => {
     const counts = runtime.hostMode ? lateCounts : new Map(getSavedFilterCounts(db, userId).map(c => [c.id, c.unreadCount]));

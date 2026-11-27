@@ -1,4 +1,4 @@
-// Normalise a feed item title for display and search. Some feeds (seen on
+// Normalize a feed item title for display and search. Some feeds (seen on
 // kottke.org, Aug 2026) ship titles with leading/trailing whitespace, runs of
 // spaces or newlines, and double-encoded HTML entities such as "&#8220;" that
 // survive XML parsing. Titles are plain text, so decoding entities is safe.

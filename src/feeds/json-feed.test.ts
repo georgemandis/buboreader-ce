@@ -13,7 +13,7 @@ const DOC = {
   ],
 };
 
-test("recognises a JSON document, with or without a byte-order mark or leading space", () => {
+test("recognizes a JSON document, with or without a byte-order mark or leading space", () => {
   expect(looksLikeJson('{"version":"x"}')).toBe(true); expect(looksLikeJson('﻿ \n {"a":1}')).toBe(true);
   expect(looksLikeJson("<?xml version='1.0'?><rss/>")).toBe(false); expect(looksLikeJson("")).toBe(false);
 });

@@ -63,7 +63,7 @@ export function saveOwl(db: Database, userId: string, d: OwlDesign): void {
   setUserSetting(db, userId, "owl", serializeDesign(d));
 }
 
-/** A design drawn in its own colours. No holiday logic: the designer previews with this. */
+/** A design drawn in its own colors. No holiday logic: the designer previews with this. */
 export function OwlArt({ design }: { design: OwlDesign }) {
   const theme = useTheme();
   const ink = (c: OwlColor) => (c === "theme" ? theme.accent : c);
@@ -71,7 +71,7 @@ export function OwlArt({ design }: { design: OwlDesign }) {
   return (
     <Box flexDirection="column">
       {lines.map((line, i) => (
-        // Siblings, not nested: a prop in the theme colour must not inherit the owl's.
+        // Siblings, not nested: a prop in the theme color must not inherit the owl's.
         <Box key={i}>
           <Text color={ink(design.color)}>{line || " "}</Text>
           {i === 1 && prop ? <Text color={ink(design.propColor)}>{"  "}{prop}</Text> : null}

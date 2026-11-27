@@ -22,7 +22,7 @@ describe("OwlDesigner", () => {
   test("shows the saved owl and six rows", async () => {
     const s = mount();
     const f = s.lastFrame();
-    for (const text of ["[O.O]", ",___,", "Ears", "Eyes", "Prop", "Owl colour", "Prop colour", "Quip", "hoot", "theme"]) expect(f).toContain(text);
+    for (const text of ["[O.O]", ",___,", "Ears", "Eyes", "Prop", "Owl color", "Prop color", "Quip", "hoot", "theme"]) expect(f).toContain(text);
     expect(f).toMatch(/> Ears\s+<\s+,___,\s+>/);          // the cursor starts on Ears
     await s.unmount();
   });
@@ -58,7 +58,7 @@ describe("OwlDesigner", () => {
     await s.unmount();
   });
 
-  test("r rolls parts and colours but keeps the quip", async () => {
+  test("r rolls parts and colors but keeps the quip", async () => {
     saveOwl(db, "u", { ...DEFAULT_DESIGN, quip: "mine" });
     const s = mount();
     await s.type("rrr\r");
@@ -95,17 +95,17 @@ describe("OwlDesigner", () => {
 
   test("arrow up leaves the Quip row; Esc there goes back unsaved", async () => {
     const s = mount();
-    await s.type("jjjjj"); await s.type(UP); await s.type("l");       // now steps Prop colour
-    expect(s.lastFrame()).toMatch(/> Prop colour\s+<\s+red\s+>/);
+    await s.type("jjjjj"); await s.type(UP); await s.type("l");       // now steps Prop color
+    expect(s.lastFrame()).toMatch(/> Prop color\s+<\s+red\s+>/);
     await s.type(DOWN); await s.type("\x1b");
     expect(backs).toBe(1); expect(readOwl(db, "u")).toEqual(DEFAULT_DESIGN);
     await s.unmount();
   });
 
-  test("colour rows step through the eight colours and back to theme", async () => {
+  test("color rows step through the eight colors and back to theme", async () => {
     const s = mount();
-    await s.type("jjj"); await s.type("l"); expect(s.lastFrame()).toMatch(/> Owl colour\s+<\s+red\s+>/);
-    await s.type("lllllll"); expect(s.lastFrame()).toMatch(/> Owl colour\s+<\s+theme\s+>/);
+    await s.type("jjj"); await s.type("l"); expect(s.lastFrame()).toMatch(/> Owl color\s+<\s+red\s+>/);
+    await s.type("lllllll"); expect(s.lastFrame()).toMatch(/> Owl color\s+<\s+theme\s+>/);
     await s.type("h\r"); expect(readOwl(db, "u").color).toBe("white");
     await s.unmount();
   });
@@ -114,7 +114,7 @@ describe("OwlDesigner", () => {
   const fits = (f: string, columns: number, rows: number) => {
     for (const line of f.split("\n")) expect(stringWidth(line)).toBeLessThanOrEqual(columns);
     expect(f.split("\n").length).toBeLessThanOrEqual(rows - 4);
-    for (const label of ["Ears", "Eyes", "Prop", "Owl colour", "Prop colour", "Quip"]) expect(f).toContain(label);
+    for (const label of ["Ears", "Eyes", "Prop", "Owl color", "Prop color", "Quip"]) expect(f).toContain(label);
   };
 
   test("fits a 60x12 terminal beside the preview", async () => {

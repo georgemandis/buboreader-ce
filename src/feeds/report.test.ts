@@ -70,7 +70,7 @@ test("no runs in the window says so; flaky alone is not news", () => {   // Revi
   expect(reportSubject(r)).toBe("Bubo fetch report: nothing to report");
 });
 
-test("top messages are normalised and counted; the window and --days show in the header", () => {
+test("top messages are normalized and counted; the window and --days show in the header", () => {
   const f = q.addFeed(db, "u", "https://x.example/f", "X", null);
   for (const m of ["HTTP 503", "HTTP 502", "HTTP 503", "getaddrinfo ENOTFOUND x.example"]) recordFetchOutcome(db, f, fail(m, m.startsWith("HTTP") ? parseInt(m.slice(5)) : null), "worker", ago(5));
   const r = fetchReport(db, NOW, 30);

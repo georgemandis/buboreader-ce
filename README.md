@@ -6,7 +6,7 @@ An RSS, Atom and JSON Feed reader for the terminal, which you run yourself. Use 
 ssh -p 2222 bubo.example.com
 ```
 
-This is Bubo Reader's Community Edition: open source under the MIT licence, for people who would rather host it themselves. It is meant for one person or a household. You list the SSH keys that may connect, each key gets its own reading list, and there are no accounts, plans or limits to look after.
+This is Bubo Reader's Community Edition: open source under the MIT license, for people who would rather host it themselves. It is meant for one person or a household. You list the SSH keys that may connect, each key gets its own reading list, and there are no accounts, plans or limits to look after.
 
 **How it relates to the hosted Bubo Reader.** CE is cut from the same code as the hosted service, with the parts that only make sense for a shared service taken out: invites, a community "Popular" view, published feeds, payments. It usually lags the hosted version a little, on purpose: new things go to the hosted service first, and come to CE once they have proved sturdy. If you would rather not run a server, or you want those community features and updates that simply arrive, the hosted instance is at [buboreader.com](https://buboreader.com).
 

@@ -1,5 +1,5 @@
 // FetchResult carries the HTTP status and a parsed Retry-After so the outcome
-// helper can classify failures and honour rate limits. Served by a local server.
+// helper can classify failures and honor rate limits. Served by a local server.
 import { test, expect, afterAll } from "bun:test";
 import { fetchFeed, parseRetryAfter } from "./fetcher";
 

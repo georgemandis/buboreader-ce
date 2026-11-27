@@ -105,16 +105,16 @@ export function ImageViewer({ images, index, width, height, protocol, top, left 
   const theme = useTheme();
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     setState({ url: image.url, prepared: null });
     (async () => {
       const fetched = await cachedFetch(image.url);
-      if (cancelled) return;
+      if (canceled) return;
       const prepared: Prepared = fetched ? await decodeQueue.run(() => prepare(fetched, protocol, width, imageRows)) : { kind: "error", message: "Couldn't fetch this image." };
-      if (cancelled) return;
+      if (canceled) return;
       setState({ url: image.url, prepared });
     })();
-    return () => { cancelled = true; };
+    return () => { canceled = true; };
   }, [image?.url, protocol, width, imageRows]);
 
   // Kitty/iTerm2: draw after Ink has flushed the frame that reserves the rows,
@@ -123,14 +123,14 @@ export function ImageViewer({ images, index, width, height, protocol, top, left 
   const drawnRect = useRef<{ top: number; left: number; rows: number; cols: number; protocol: ImageProtocol } | null>(null);
   useEffect(() => {
     if (!prepared || prepared.kind !== "sequence" || !stdout) return;
-    let cancelled = false;
+    let canceled = false;
     (async () => {
       try { await Promise.race([waitUntilRenderFlush(), new Promise(r => setTimeout(r, 80))]); } catch {}
-      if (cancelled) return;
+      if (canceled) return;
       stdout.write(`\x1b7\x1b[${imageTop + 1};${left + 1}H${prepared.sequence}\x1b8`);
       drawnRect.current = { top: imageTop, left, rows: prepared.rows, cols: width, protocol };
     })();
-    return () => { cancelled = true; };
+    return () => { canceled = true; };
   }, [prepared, imageTop, left, protocol, stdout]);
 
   // Cleanup runs in the layout phase, i.e. before Ink writes the next frame:

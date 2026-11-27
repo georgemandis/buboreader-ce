@@ -1,4 +1,4 @@
-import { useTextWidth, centrePad } from "../render/text-width";
+import { useTextWidth, centerPad } from "../render/text-width";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Box, Text, useInput, useStdout } from "ink";
 import { Database } from "bun:sqlite";
@@ -128,7 +128,7 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
       <Text dimColor>{stripText}</Text>
       {followOffer ? <Text dimColor>You don't follow {followOffer.feedTitle}. <Text color={theme.accent}>a</Text> subscribes.</Text> : null}
       {(flash || notice) ? <Text color={theme.success}>{flash || notice}</Text> : null}
-      <Box paddingLeft={centrePad(w - 2, textCap)}>
+      <Box paddingLeft={centerPad(w - 2, textCap)}>
       <ArticleView post={post} db={db} width={w - 2} height={h - stripLines} scrollOffset={scroll} onClampedOffset={setScroll} onImageClick={n => { if (images.length >= n) setImageIndex(n - 1); }} onLinkClick={url => { stdout?.write(`\x1b]52;c;${Buffer.from(url).toString("base64")}\x07`); say(LINK_CLICK_NOTICE); }} />
       </Box>
     </Box>

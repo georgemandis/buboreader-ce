@@ -16,12 +16,12 @@ const ROWS: { key: RowKey; label: string }[] = [
   { key: "ears", label: "Ears" },
   { key: "eyes", label: "Eyes" },
   { key: "prop", label: "Prop" },
-  { key: "color", label: "Owl colour" },
-  { key: "propColor", label: "Prop colour" },
+  { key: "color", label: "Owl color" },
+  { key: "propColor", label: "Prop color" },
   { key: "quip", label: "Quip" },
 ];
 const PARTS: Record<"ears" | "eyes" | "prop", Part[]> = { ears: EARS, eyes: EYES, prop: PROPS };
-const LABEL_WIDTH = 11;   // "Prop colour"
+const LABEL_WIDTH = 11;   // "Prop color"
 const VALUE_WIDTH = 7;    // "magenta"
 const LIST_HINTS: Hint[] = [{ key: "j/k", label: "part", priority: 1 }, { key: "h/l", label: "change", priority: 1 }, { key: "r", label: "surprise me", priority: 2 }, { key: "Enter", label: "save", priority: 1 }, { key: "Esc/u", label: "back", priority: 0 }];
 const QUIP_HINTS: Hint[] = [{ key: "↑/↓", label: "part", priority: 1 }, { key: "type", label: "your quip", priority: 2 }, { key: "Enter", label: "save", priority: 1 }, { key: "Esc", label: "back", priority: 0 }];
@@ -85,7 +85,7 @@ export function OwlDesigner({ db, userId, onBack, holidayToday = false }: Props)
     const art = PARTS[k].find(p => p.id === draft[k])?.art ?? "";
     return { text: art || "none" };
   };
-  const centre = (s: string) => {
+  const center = (s: string) => {
     const pad = Math.max(0, VALUE_WIDTH - s.length);
     return " ".repeat(Math.floor(pad / 2)) + s + " ".repeat(Math.ceil(pad / 2));
   };
@@ -114,7 +114,7 @@ export function OwlDesigner({ db, userId, onBack, holidayToday = false }: Props)
                 {v ? (
                   <>
                     <Text dimColor>{"< "}</Text>
-                    <Text color={v.color} dimColor={v.text === "none"}>{centre(v.text)}</Text>
+                    <Text color={v.color} dimColor={v.text === "none"}>{center(v.text)}</Text>
                     <Text dimColor>{" >"}</Text>
                   </>
                 ) : (

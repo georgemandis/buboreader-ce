@@ -1,5 +1,5 @@
 import { SERVICE } from "./edition/identity";
-// The last line of defence: an error nobody caught must not leave the reader
+// The last line of defense: an error nobody caught must not leave the reader
 // staring at a stack trace in a half-restored terminal. The TUI installs
 // these handlers before rendering; they leave the alternate screen, show the
 // cursor, say one line, and exit non-zero.

@@ -22,7 +22,7 @@ export function accountNotes(_ctx: SessionContext): { nameHint: string; nameFiel
 export function statsNotes(_db: Database, _userId: string, _ctx: SessionContext): string[] { return []; }
 
 export function aboutLines(_ctx: SessionContext): string[] {
-  return ["Community Edition, MIT licence: github.com/georgemandis/buboreader-ce"];
+  return ["Community Edition, MIT license: github.com/georgemandis/buboreader-ce"];
 }
 
 export function savedSummary(_db: Database, _userId: string, _ctx: SessionContext): string { return ""; }

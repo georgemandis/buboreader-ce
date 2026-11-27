@@ -100,7 +100,7 @@ func TestDrainerBeginSignalsChildrenAndKillsStragglers(t *testing.T) {
 	}
 	sent := f.all()
 	if len(sent) != 2 || sent[0] != "11:user defined signal 1" || sent[1] != "12:user defined signal 1" {
-		t.Fatalf("children signalled before anything else: %v", sent)
+		t.Fatalf("children signaled before anything else: %v", sent)
 	}
 	select {
 	case <-killed:
