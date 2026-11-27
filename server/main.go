@@ -1,0 +1,374 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/charmbracelet/log"
+	"github.com/charmbracelet/ssh"
+	"github.com/charmbracelet/wish"
+	"github.com/charmbracelet/wish/logging"
+	"github.com/creack/pty"
+	gossh "golang.org/x/crypto/ssh"
+)
+
+const (
+	host = "0.0.0.0"
+	port = "2222"
+)
+
+func getEnvOrDefault(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+var (
+	dbPath    = getEnvOrDefault("BUBO_DB_PATH", "data/bubo.db")
+	tuiBinary = getEnvOrDefault("BUBO_TUI_BINARY", "../src/bubo")
+)
+
+var (
+	connCount      int
+	connMu         sync.Mutex
+	maxConnections = sessionCap(memTotalKB(), os.Getenv("BUBO_MAX_SESSIONS")) // see metrics.go
+)
+
+func sanitizeFingerprint(fp string) string {
+	fp = strings.TrimPrefix(fp, "SHA256:")
+	fp = strings.ReplaceAll(fp, "+", "-")
+	fp = strings.ReplaceAll(fp, "/", "_")
+	fp = strings.ReplaceAll(fp, "=", "")
+	return fp
+}
+
+// drain is the server's draining state (nil until main sets it up).
+var drain *drainer
+
+// interactiveRefusal is the line a new interactive session gets while a
+// drain is on, and whether to refuse at all.
+func interactiveRefusal() (string, bool) {
+	if drain == nil {
+		return "", false
+	}
+	req, ok := drain.active()
+	if !ok {
+		return "", false
+	}
+	return drainRefusal(req.Version), true
+}
+
+func main() {
+	dataDir := filepath.Dir(dbPath)
+	if len(os.Args) > 1 && (os.Args[1] == "drain" || os.Args[1] == "undrain") {
+		out, err := runDrainCommand(os.Args[1:], dataDir, time.Now(), func(pid int, sig syscall.Signal) error { return syscall.Kill(pid, sig) })
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		fmt.Println(out)
+		return
+	}
+
+	hostKey, hostKeySource := hostKeyOption(os.Getenv("BUBO_HOST_KEY"))
+	keysPath, anyKey := authorizedKeysPath(), allowAnyKey()
+	s, err := wish.NewServer(
+		wish.WithAddress(fmt.Sprintf("%s:%s", host, port)),
+		hostKey,
+		wish.WithPublicKeyAuth(func(_ ssh.Context, key ssh.PublicKey) bool {
+			return keyAllowed(keysPath, anyKey, key)
+		}),
+		wish.WithMiddleware(
+			tuiMiddleware(),
+			logging.Middleware(),
+		),
+	)
+	if err != nil {
+		log.Fatal("Could not create server", "error", err)
+	}
+
+	done := make(chan os.Signal, 1)
+	signal.Notify(done, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
+
+	// Drains (deploys): see drain.go. A leftover request from the previous
+	// process is stale; the pid file lets `bubo-server drain` find us.
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		log.Warn("could not create the data directory", "dir", dataDir, "error", err)
+	}
+	if err := removeDrainFile(dataDir); err != nil {
+		log.Warn("could not remove a stale drain file", "error", err)
+	}
+	if err := writePidFile(dataDir, os.Getpid()); err != nil {
+		log.Warn("could not write the pid file; `bubo-server drain` will not find this process", "error", err)
+	}
+	defer removePidFile(dataDir)
+	drain = newDrainer(
+		func(pid int, sig syscall.Signal) error { return syscall.Kill(pid, sig) },
+		func() []int { return stats.snapshot().children },
+		func(pid int) { syscall.Kill(pid, syscall.SIGKILL) },
+	)
+	drainSignals := make(chan os.Signal, 2)
+	signal.Notify(drainSignals, syscall.SIGUSR1, syscall.SIGUSR2)
+	go func() {
+		for sig := range drainSignals {
+			switch sig {
+			case syscall.SIGUSR1:
+				req, err := readDrainFile(dataDir)
+				if err != nil {
+					log.Warn("SIGUSR1 without a readable drain file; ignored", "error", err)
+					continue
+				}
+				drain.begin(req, time.Now())
+				stats.drainStarted()
+				log.Info("drain started", "version", req.Version, "sessions", stats.active(), "deadline", req.Deadline.Format(time.RFC3339))
+			case syscall.SIGUSR2:
+				drain.cancel()
+				log.Info("drain cancelled")
+			}
+		}
+	}()
+
+	log.Info("Starting Bubo Reader SSH server", "host", host, "port", port, "session_cap", maxConnections, "mem_total_mb", memTotalKB()/1024)
+	log.Info("host key: " + hostKeySource)
+	logAuthorizedKeys(keysPath, anyKey)
+	stats.setCap(maxConnections)
+	stats.logSummaryEvery(time.Minute)
+	go func() {
+		if err := s.ListenAndServe(); err != nil && err != ssh.ErrServerClosed {
+			log.Fatal("Server error", "error", err)
+		}
+	}()
+
+	// Optional: load metrics in the Prometheus text format, for whoever runs
+	// this server and wants a graph. Off unless BUBO_METRICS_ADDR is set
+	// (for example ":9090").
+	var httpSrv *http.Server
+	if addr := os.Getenv("BUBO_METRICS_ADDR"); addr != "" {
+		mux := http.NewServeMux()
+		mux.Handle("GET /metrics", stats.handler())
+		httpSrv = &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+		log.Info("Serving metrics", "addr", addr)
+		go func() {
+			if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Fatal("metrics server error", "error", err)
+			}
+		}()
+	}
+
+	<-done
+	if _, draining := drain.active(); !draining {
+		// A plain stop (docker stop, Ctrl-C, a host restart): warn the live
+		// sessions briefly (no version to show) before the real shutdown.
+		// Give the stop at least 30 seconds (docker stop -t 30) for this.
+		now := time.Now()
+		if req, err := writeDrainFile(dataDir, "", 20, now); err == nil {
+			drain.begin(req, now)
+			stats.drainStarted()
+			log.Info("drain started (shutdown fallback)", "sessions", stats.active(), "deadline", req.Deadline.Format(time.RFC3339))
+			time.Sleep(time.Until(req.Deadline))
+		} else {
+			log.Warn("could not write the fallback drain file", "error", err)
+		}
+	}
+	log.Info("Shutting down...")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if httpSrv != nil {
+		if err := httpSrv.Shutdown(ctx); err != nil {
+			log.Error("metrics server shutdown error", "error", err)
+		}
+	}
+	if err := s.Shutdown(ctx); err != nil {
+		log.Fatal("Shutdown error", "error", err)
+	}
+}
+
+func tuiMiddleware() wish.Middleware {
+	return func(next ssh.Handler) ssh.Handler {
+		return func(s ssh.Session) {
+			connMu.Lock()
+			if connCount >= maxConnections {
+				connMu.Unlock()
+				stats.sessionRefused()
+				log.Warn("session refused at the cap", "cap", maxConnections)
+				wish.Println(s, "Bubo is full right now. Please try again in a few minutes.")
+				return
+			}
+			connCount++
+			connMu.Unlock()
+			defer func() {
+				connMu.Lock()
+				connCount--
+				connMu.Unlock()
+			}()
+
+			if s.PublicKey() == nil {
+				wish.Println(s, "A public key is required. Connect with: ssh -i ~/.ssh/id_ed25519 <this server>")
+				return
+			}
+
+			userKey := gossh.FingerprintSHA256(s.PublicKey())
+			userId := sanitizeFingerprint(userKey)
+			cmdArgs := s.Command()
+			if len(cmdArgs) > 0 {
+				handleCliMode(s, userId, cmdArgs)
+				return
+			}
+
+			if line, refused := interactiveRefusal(); refused {
+				stats.sessionRefused()
+				wish.Println(s, line)
+				return
+			}
+			handleInteractiveMode(s, userId)
+		}
+	}
+}
+
+func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
+	if len(cmdArgs) > 0 {
+		stats.cliCommand(cmdArgs[0])
+	} else {
+		stats.cliCommand("")
+	}
+	if ok, msg := cliCommandAllowed(cmdArgs); !ok {
+		fmt.Fprintln(s.Stderr(), msg)
+		s.Exit(1)
+		return
+	}
+	args := buildCliArgs(userId, dbPath, cmdArgs)
+
+	cmd := exec.Command(tuiBinary, args...)
+	cmd.Dir = "."
+	cmd.Env = childEnv(os.Environ())
+	cmd.Stderr = s.Stderr()
+
+	// Only wire the client's stdin to the child for commands that consume it.
+	// If we set cmd.Stdin = s unconditionally, Go's exec spawns a copy goroutine
+	// that cmd.Wait blocks on until the client closes its stdin — which a plain
+	// `ssh host export` never does — so the session would hang after producing
+	// its output. Piping input (`… | ssh host import`) still closes stdin at EOF.
+	if commandReadsStdin(cmdArgs) {
+		cmd.Stdin = s
+	}
+
+	// Copy the child's stdout to the session through an explicit pipe rather
+	// than aliasing cmd.Stdout = s. Exit()/Close() tears the SSH channel down
+	// without draining buffered writes, so for a large payload (e.g. a multi-KB
+	// EPUB) the tail — including the zip's end-of-central-directory record — can
+	// be dropped, producing a truncated, unreadable file on the client. Draining
+	// the pipe with io.Copy *before* calling Exit guarantees every byte the child
+	// wrote has been handed to the channel first.
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		log.Error("CLI stdout pipe failed", "error", err, "command", loggedCommand(cmdArgs))
+		s.Exit(1)
+		return
+	}
+
+	if err := cmd.Start(); err != nil {
+		log.Error("CLI command failed to start", "error", err, "command", loggedCommand(cmdArgs))
+		s.Exit(1)
+		return
+	}
+
+	if _, err := io.Copy(s, stdout); err != nil {
+		log.Error("CLI stdout copy failed", "error", err, "command", loggedCommand(cmdArgs))
+	}
+
+	// Exit the SSH session with the child's status so the client disconnects
+	// cleanly once the command finishes. Reached only after the stdout copy
+	// above has fully drained.
+	if err := cmd.Wait(); err != nil {
+		log.Error("CLI command failed", "error", err, "command", loggedCommand(cmdArgs))
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			s.Exit(exitErr.ExitCode())
+			return
+		}
+		s.Exit(1)
+		return
+	}
+	s.Exit(0)
+}
+
+// commandReadsStdin reports whether the subcommand consumes piped stdin. Keep in
+// sync with the stdin-reading commands in src/tui.tsx (import).
+func commandReadsStdin(cmdArgs []string) bool {
+	return len(cmdArgs) > 0 && cmdArgs[0] == "import"
+}
+
+func handleInteractiveMode(s ssh.Session, userId string) {
+	ppty, winCh, ok := s.Pty()
+	if !ok {
+		wish.Println(s, "A terminal is required. Omit the command to use Bubo Reader interactively.")
+		return
+	}
+
+	stats.sessionStarted()
+	sessionStart := time.Now()
+	defer func() { stats.sessionEnded(time.Since(sessionStart)) }()
+
+	cmd := exec.Command(tuiBinary, "--user-id="+userId, "--db="+dbPath)
+	cmd.Dir = "."
+	cmd.Env = append(childEnv(os.Environ()),
+		fmt.Sprintf("TERM=%s", ppty.Term),
+		fmt.Sprintf("COLUMNS=%d", ppty.Window.Width),
+		fmt.Sprintf("LINES=%d", ppty.Window.Height),
+	)
+
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
+		Rows: uint16(ppty.Window.Height),
+		Cols: uint16(ppty.Window.Width),
+	})
+	if err != nil {
+		log.Error("Failed to start TUI", "error", err)
+		wish.Println(s, "Failed to start Bubo Reader. Please try again.")
+		return
+	}
+	defer ptmx.Close()
+	stats.childStarted(cmd.Process.Pid)
+	defer stats.childEnded(cmd.Process.Pid)
+
+	go func() {
+		for win := range winCh {
+			pty.Setsize(ptmx, &pty.Winsize{
+				Rows: uint16(win.Height),
+				Cols: uint16(win.Width),
+			})
+		}
+	}()
+
+	go func() { io.Copy(ptmx, s) }()
+	io.Copy(s, ptmx)
+
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		cmd.Process.Kill()
+	}
+}
+
+// loggedCommand is the only part of a CLI invocation that reaches the log:
+// arguments (feed URLs, search terms) never do.
+func loggedCommand(cmdArgs []string) string {
+	if len(cmdArgs) == 0 {
+		return ""
+	}
+	return cmdArgs[0]
+}

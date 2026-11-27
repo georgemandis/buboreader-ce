@@ -1,0 +1,11 @@
+services:
+  bubo:
+    build: .
+    ports:
+      - "2222:2222"
+    volumes:
+      - ./data:/app/data
+      - ./ssh:/app/server/.ssh
+    # Long enough for the server to warn open sessions before it stops.
+    stop_grace_period: 30s
+    restart: unless-stopped

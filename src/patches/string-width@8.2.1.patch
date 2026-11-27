@@ -1,0 +1,89 @@
+diff --git a/index.js b/index.js
+index cfc161a544c5b4a18128b6f8b6cc670b583de1ac..e99e900662f8bad140254867996261bb39d824e1 100644
+--- a/index.js
++++ b/index.js
+@@ -143,6 +143,43 @@ function trailingHalfwidthWidth(visibleSegment, eastAsianWidthOptions) {
+ 	return extra;
+ }
+ 
++
++// Per-code-point memo for single-code-point clusters. Under JavaScriptCore (Bun),
++// the \p{RGI_Emoji} test costs microseconds per call, so cache results for the
++// overwhelmingly common case of a one-scalar cluster. Semantics are unchanged:
++// the first lookup runs the exact same logic as before.
++const singleScalarWidthCache = new Map();
++
++function clusterWidth(segment, eastAsianWidthOptions) {
++	let width = 0;
++		// Zero-width / non-printing clusters
++		if (isZeroWidthCluster(segment)) {
++			return width;
++		}
++
++		// Emoji width logic
++		if (rgiEmojiRegex.test(segment) || isDoubleWidthNonRgiEmojiSequence(segment)) {
++			width += 2;
++			return width;
++		}
++
++		const visibleSegment = baseVisible(segment);
++		const hangulWidth = hangulClusterWidth(visibleSegment, eastAsianWidthOptions);
++		if (hangulWidth !== undefined) {
++			width += hangulWidth;
++			return width;
++		}
++
++		// Everything else: EAW of the cluster’s first visible scalar
++		const codePoint = visibleSegment.codePointAt(0);
++		width += eastAsianWidth(codePoint, eastAsianWidthOptions);
++
++		// Add width for trailing Halfwidth and Fullwidth Forms (e.g., ﾞ, ﾟ, ｰ)
++		width += trailingHalfwidthWidth(visibleSegment, eastAsianWidthOptions);
++	
++	return width;
++}
++
+ export default function stringWidth(input, options = {}) {
+ 	if (typeof input !== 'string' || input.length === 0) {
+ 		return 0;
+@@ -173,30 +210,18 @@ export default function stringWidth(input, options = {}) {
+ 	const eastAsianWidthOptions = {ambiguousAsWide: !ambiguousIsNarrow};
+ 
+ 	for (const {segment} of segmenter.segment(string)) {
+-		// Zero-width / non-printing clusters
+-		if (isZeroWidthCluster(segment)) {
+-			continue;
+-		}
+-
+-		// Emoji width logic
+-		if (rgiEmojiRegex.test(segment) || isDoubleWidthNonRgiEmojiSequence(segment)) {
+-			width += 2;
+-			continue;
+-		}
+-
+-		const visibleSegment = baseVisible(segment);
+-		const hangulWidth = hangulClusterWidth(visibleSegment, eastAsianWidthOptions);
+-		if (hangulWidth !== undefined) {
+-			width += hangulWidth;
++		const firstCodePoint = segment.codePointAt(0);
++		if (segment.length === (firstCodePoint > 0xFF_FF ? 2 : 1)) {
++			const key = firstCodePoint * 2 + (eastAsianWidthOptions.ambiguousAsWide ? 1 : 0);
++			let cached = singleScalarWidthCache.get(key);
++			if (cached === undefined) {
++				cached = clusterWidth(segment, eastAsianWidthOptions);
++				singleScalarWidthCache.set(key, cached);
++			}
++			width += cached;
+ 			continue;
+ 		}
+-
+-		// Everything else: EAW of the cluster’s first visible scalar
+-		const codePoint = visibleSegment.codePointAt(0);
+-		width += eastAsianWidth(codePoint, eastAsianWidthOptions);
+-
+-		// Add width for trailing Halfwidth and Fullwidth Forms (e.g., ﾞ, ﾟ, ｰ)
+-		width += trailingHalfwidthWidth(visibleSegment, eastAsianWidthOptions);
++		width += clusterWidth(segment, eastAsianWidthOptions);
+ 	}
+ 
+ 	return width;

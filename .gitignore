@@ -1,0 +1,13 @@
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+data/
+ssh/
+dist/
+src/bubo
+bubo-worker
+server/bubo-server
+server/.ssh/
+server/data/
+*.epub

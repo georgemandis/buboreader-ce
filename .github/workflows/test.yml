@@ -1,0 +1,44 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tui:
+    name: TUI tests (bun)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      # --frozen-lockfile matters: the string-width perf patch is keyed to the
+      # locked version and silently no-ops if resolution drifts.
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - name: Compiled binary does not bundle development React
+        run: |
+          NODE_ENV=production bun build --compile tui.tsx --outfile /tmp/bubo
+          ! strings /tmp/bubo | grep -q "react-reconciler.development.js"
+      - name: The feed worker compiles
+        run: cd ../worker && NODE_ENV=production bun build --compile fetch-feeds.ts --outfile /tmp/bubo-worker
+
+  server:
+    name: SSH server (go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...

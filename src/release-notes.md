@@ -1,0 +1,13 @@
+# What's new in Bubo Reader CE
+
+<!-- One section per release, newest first: "## <version> — <YYYY-MM-DD>" and a
+     few lines a reader would care about. This file is bundled into the binary
+     (Settings → What's new, `bubo whatsnew`). A test fails if the current
+     version has no section. -->
+
+## 0.22.0 — 2026-11-27
+
+- The first release of Bubo Reader CE, the open-source, self-hosted Bubo Reader.
+- Everything about reading: feeds, the reader and the full-screen reader, stars, full-text search and saved searches, images, Text width, themes and the owl, EPUB and HTML digests, OPML import (from a file or an address) and export.
+- The command line, including commands for scripts and AI agents (`posts`, `read`, `mark`, `star`, `--json`) and a guide written for them (`agents`).
+- Access is the server's `authorized_keys` file: each key is its own reader. There are no accounts, plans or limits.

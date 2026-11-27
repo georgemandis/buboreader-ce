@@ -1,0 +1,26 @@
+diff --git a/build/components/App.js b/build/components/App.js
+index 0a93764d37106855fbca4d1bc3bf2371949b82c9..9c4d5366055f7b6121de53b7e9c3c5c39375b5dc 100644
+--- a/build/components/App.js
++++ b/build/components/App.js
+@@ -157,7 +157,11 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+     }, [handleInput]);
+     const schedulePendingInputFlush = useCallback(() => {
+         clearPendingInputFlush();
+-        pendingInputFlushRef.current = setTimeout(() => {
++        // bubo patch: a stdin that offers scheduleFlush runs this timer itself, so a
++        // session host can catch a throw from the Escape's key handlers and
++        // charge it to the session that pressed the key.
++        const schedule = typeof stdin.scheduleFlush === 'function' ? (fn, ms) => stdin.scheduleFlush(fn, ms) : setTimeout;
++        pendingInputFlushRef.current = schedule(() => {
+             pendingInputFlushRef.current = undefined;
+             const pendingEscape = inputParserRef.current.flushPendingEscape();
+             if (!pendingEscape) {
+@@ -165,7 +169,7 @@ function App({ children, stdin, stdout, stderr, writeToStdout, writeToStderr, ex
+             }
+             emitInput(pendingEscape);
+         }, pendingInputFlushDelayMilliseconds);
+-    }, [clearPendingInputFlush, emitInput]);
++    }, [clearPendingInputFlush, emitInput, stdin]);
+     const handleReadable = useCallback(() => {
+         clearPendingInputFlush();
+         let chunk;

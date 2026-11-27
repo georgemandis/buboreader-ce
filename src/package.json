@@ -1,0 +1,36 @@
+{
+  "name": "bubo-reader",
+  "version": "0.22.0",
+  "module": "tui.tsx",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/react": "^19.2.14",
+    "react-devtools-core": "^7.0.1"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "hast-util-from-html": "^2.0.3",
+    "hast-util-to-html": "^9.0.5",
+    "ink": "^7.0.1",
+    "ink-big-text": "^2.0.0",
+    "jpeg-js": "^0.4.4",
+    "marked": "^15.0.0",
+    "marked-terminal": "^7.3.0",
+    "pngjs": "^7.0.0",
+    "qrcode": "1.5.4",
+    "react": "^19.2.5",
+    "rss-parser": "^3.13.0",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2",
+    "wrap-ansi": "10.0.0"
+  },
+  "patchedDependencies": {
+    "string-width@8.2.1": "patches/string-width@8.2.1.patch",
+    "ink@7.0.1": "patches/ink@7.0.1.patch"
+  }
+}

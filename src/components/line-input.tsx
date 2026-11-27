@@ -1,0 +1,57 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Text, useInput } from "ink";
+import { editLine } from "../input/line-edit";
+import { isMouseReport } from "../input/mouse";
+
+// The one text field. Its editing is input/line-edit.ts (arrows, Ctrl-A/E,
+// word jumps, kill keys); this draws the line with a block cursor wherever it
+// is, and an optional dim suggestion after it when the cursor is at the end.
+
+/** A line with its cursor drawn. Screens that own their key handling (the / filters) render with this. */
+export function LineText({ value, cursor, showCursor = true, ghost }: { value: string; cursor: number; showCursor?: boolean; ghost?: string | null }) {
+  const c = Math.max(0, Math.min(cursor, value.length));
+  if (!showCursor) return <Text>{value}</Text>;
+  const atEnd = c >= value.length;
+  return (
+    <Text>
+      {value.slice(0, c)}
+      <Text inverse>{atEnd ? " " : value[c]}</Text>
+      {atEnd ? null : value.slice(c + 1)}
+      {atEnd && ghost ? <Text dimColor>{ghost}</Text> : null}
+    </Text>
+  );
+}
+
+interface Props {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit?: (value: string) => void;
+  focus?: boolean;
+  placeholder?: string;
+  /** Longest value accepted. */
+  max?: number;
+  /** A dim completion shown after the cursor when it sits at the end. */
+  ghost?: string | null;
+}
+
+/** A drop-in for ink-text-input with a real cursor and readline keys. */
+export function LineInput({ value, onChange, onSubmit, focus = true, placeholder, max, ghost }: Props) {
+  const [cursor, setCursor] = useState(value.length);
+  // A value we did not produce (a Tab completion, a prefilled draft, a reset) puts the cursor at its end.
+  const ours = useRef(value);
+  useEffect(() => { if (value !== ours.current) { ours.current = value; setCursor(value.length); } }, [value]);
+
+  useInput((input, key) => {
+    if (isMouseReport(input)) return;
+    if (key.return) { onSubmit?.(value); return; }
+    const r = editLine({ value, cursor }, input, key, { max });
+    if (!r.handled) return;
+    setCursor(r.cursor);
+    if (r.value !== value) { ours.current = r.value; onChange(r.value); }
+  }, { isActive: focus });
+
+  if (!value && placeholder) return <Text>{focus ? <Text inverse> </Text> : null}<Text dimColor>{placeholder}</Text></Text>;
+  return <LineText value={value} cursor={cursor} showCursor={focus} ghost={ghost} />;
+}
+
+export default LineInput;

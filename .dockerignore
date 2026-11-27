@@ -1,0 +1,13 @@
+node_modules/
+dist/
+data/
+ssh/
+.git/
+*.db
+*.db-wal
+*.db-shm
+server/.ssh/
+server/data/
+server/bubo-server
+src/bubo
+bubo-worker

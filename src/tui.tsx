@@ -1,0 +1,78 @@
+import "./signals-early";
+import { render } from "ink";
+import { homedir } from "os";
+import { dirname, join } from "path";
+import { runCli, splitGlobalFlags, crosspointFileArg, isDenied } from "./cli";
+import { openDatabase, closeDatabase } from "./db/database";
+import { ensureUser, touchSession, readAndStampTuiSession, readAndStampVersion, takeResumePost, getUserPost } from "./db/queries";
+import { MOUSE_OFF } from "./input/mouse";
+import { exitLines, updateNotice, startupNotice } from "./drain";
+import { installCrashGuard } from "./crash";
+import { remoteCommand } from "./edition/identity";
+import { LOCAL_CONTEXT } from "./edition/context";
+import { VERSION } from "./version";
+
+// Bubo Reader CE's entry point. On its own, `bubo` is a reader on this
+// machine. Started by the SSH server, `bubo --user-id <fingerprint> --db
+// <path> -- [command…]` is one reader's session: a command when there are
+// arguments after `--`, the full-screen reader when there are none.
+
+const flags = splitGlobalFlags(Bun.argv.slice(2));
+const { db: dbFlag, userId: userIdFlag, positionals } = flags;
+const dbPath = dbFlag ?? join(homedir(), ".bubo", "bubo.db");
+const userId = userIdFlag ?? "local";
+const ctx = LOCAL_CONTEXT;
+
+const db = openDatabase(dbPath);
+ensureUser(db, userId);
+
+// Command mode: arguments after the flags.
+if (positionals.length > 0) {
+  let stdin: string | undefined;
+  let stdinBytes: Uint8Array | undefined;
+  // `import <url>` fetches its OPML; only a bare `import` reads it from stdin.
+  if (positionals[0] === "import" && positionals.length === 1) stdin = await Bun.stdin.text();
+  else if (positionals[0] === "crosspoint" && crosspointFileArg(positionals.slice(1)) === undefined) stdinBytes = new Uint8Array(await Bun.stdin.arrayBuffer());
+  try {
+    const output = await runCli(db, userId, positionals, stdin, stdinBytes, ctx);
+    if (isDenied(output)) { process.stderr.write(output.denied + "\n"); closeDatabase(db); process.exit(1); }
+    if (output instanceof Uint8Array) process.stdout.write(output);
+    else if (output) { process.stdout.write(output); if (!output.endsWith("\n")) process.stdout.write("\n"); }
+    closeDatabase(db);
+    process.exit(0);
+  } catch (err: unknown) {
+    process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
+    closeDatabase(db);
+    process.exit(1);
+  }
+}
+
+// The full-screen reader. Once per session: count the visit, note the previous
+// one (Home's "since your last visit"), and the post to come back to after the
+// server restarted.
+touchSession(db, userId);
+const lastTuiAt = readAndStampTuiSession(db, userId);
+const previousVersion = readAndStampVersion(db, userId, VERSION);
+const taken = takeResumePost(db, userId);
+const resumePostId = taken !== null && getUserPost(db, userId, taken) !== null ? taken : null;
+const notice = startupNotice(null, previousVersion !== null && previousVersion !== VERSION ? updateNotice(VERSION, resumePostId !== null) : null);
+
+const { App } = await import("./app");
+process.stdout.write("\x1b[2J\x1b[H");
+
+// A restart of the server ends the session through the App; the two lines go
+// to the normal screen after the alternate one is left.
+let drained: string | null = null;
+// An error nobody caught leaves the alternate screen, says one line and exits;
+// the reader is never left reading a stack trace (see crash.ts).
+let crashUnmount: (() => void) | undefined;
+installCrashGuard({ host: userIdFlag ? remoteCommand().replace(/^ssh\s+/, "") : null, unmount: () => crashUnmount?.() });
+const instance = render(<App db={db} userId={userId} ctx={ctx} notice={notice} lastTuiAt={lastTuiAt} dataDir={dirname(dbPath)} resumePostId={resumePostId} onDrainExit={v => { drained = v; }} />, { alternateScreen: true, incrementalRendering: true });
+crashUnmount = () => instance.unmount();
+instance.waitUntilExit().then(() => {
+  process.stdout.write(MOUSE_OFF);
+  process.stdout.write("\x1b[?1049l");
+  process.stdout.write("\x1b[?25h");
+  if (drained !== null) process.stdout.write(exitLines(drained).join("\n") + "\n");
+  closeDatabase(db);
+});
