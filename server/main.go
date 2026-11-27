@@ -305,9 +305,42 @@ func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
 }
 
 // commandReadsStdin reports whether the subcommand consumes piped stdin. Keep in
-// sync with the stdin-reading commands in src/tui.tsx (import).
+// sync with src/tui.tsx: a bare `import` (OPML on stdin; `import <url>` fetches
+// it instead), and `crosspoint` with no file argument (the EPUB on stdin).
+// Wiring stdin to a command that never reads it hangs the session.
 func commandReadsStdin(cmdArgs []string) bool {
-	return len(cmdArgs) > 0 && cmdArgs[0] == "import"
+	if len(cmdArgs) == 0 {
+		return false
+	}
+	switch cmdArgs[0] {
+	case "import":
+		return len(cmdArgs) == 1
+	case "crosspoint":
+		// Mirror src/cli.ts crosspointFileArg: skip a space-form "--host <value>"
+		// pair; any other non-flag token is a file.
+		rest := cmdArgs[1:]
+		for i := 0; i < len(rest); i++ {
+			if rest[i] == "--host" {
+				i++
+				continue
+			}
+			if !strings.HasPrefix(rest[i], "-") {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// terminalSize is the size the reader is drawn at. A client that reports no
+// size (a scripted `ssh -tt`, for one) gets 80x24 rather than a reader with
+// no room to draw in.
+func terminalSize(width, height int) (int, int) {
+	if width <= 0 || height <= 0 {
+		return 80, 24
+	}
+	return width, height
 }
 
 func handleInteractiveMode(s ssh.Session, userId string) {
@@ -321,17 +354,18 @@ func handleInteractiveMode(s ssh.Session, userId string) {
 	sessionStart := time.Now()
 	defer func() { stats.sessionEnded(time.Since(sessionStart)) }()
 
+	cols, rows := terminalSize(ppty.Window.Width, ppty.Window.Height)
 	cmd := exec.Command(tuiBinary, "--user-id="+userId, "--db="+dbPath)
 	cmd.Dir = "."
 	cmd.Env = append(childEnv(os.Environ()),
 		fmt.Sprintf("TERM=%s", ppty.Term),
-		fmt.Sprintf("COLUMNS=%d", ppty.Window.Width),
-		fmt.Sprintf("LINES=%d", ppty.Window.Height),
+		fmt.Sprintf("COLUMNS=%d", cols),
+		fmt.Sprintf("LINES=%d", rows),
 	)
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
-		Rows: uint16(ppty.Window.Height),
-		Cols: uint16(ppty.Window.Width),
+		Rows: uint16(rows),
+		Cols: uint16(cols),
 	})
 	if err != nil {
 		log.Error("Failed to start TUI", "error", err)
@@ -344,10 +378,8 @@ func handleInteractiveMode(s ssh.Session, userId string) {
 
 	go func() {
 		for win := range winCh {
-			pty.Setsize(ptmx, &pty.Winsize{
-				Rows: uint16(win.Height),
-				Cols: uint16(win.Width),
-			})
+			w, h := terminalSize(win.Width, win.Height)
+			pty.Setsize(ptmx, &pty.Winsize{Rows: uint16(h), Cols: uint16(w)})
 		}
 	}()
 

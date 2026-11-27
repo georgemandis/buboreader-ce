@@ -5,6 +5,13 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.22.1 — 2026-11-27
+
+- Over SSH, `import <address>` no longer waits for input it doesn't need, and neither does `crosspoint` given a file.
+- A terminal that reports no size gets an 80×24 reader instead of none.
+- Article text: a wrapped line no longer starts one space in.
+- A smaller install: a package only the hosted edition needs is gone.
+
 ## 0.22.0 — 2026-11-27
 
 - The first release of Bubo Reader CE, the open-source, self-hosted Bubo Reader.
