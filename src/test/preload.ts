@@ -14,3 +14,8 @@ afterEach(() => { unmountAll(); });
 // nothing to read. This takes about a minute off the suite.
 const { setSplashMs } = await import("../components/loading");
 setSplashMs(450);
+
+// Tests serve feeds, OPML files and images from a local server, as a home
+// Bubo server reading its own network would (net/guarded-fetch.ts). The guard's
+// own tests say what they allow explicitly.
+process.env.BUBO_ALLOW_PRIVATE_ADDRESSES = "1";

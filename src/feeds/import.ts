@@ -7,6 +7,7 @@ import { hasCredentials, maskCredentials, authRefusal, AUTH_UNSUPPORTED } from "
 import { feedRoom, importSkippedNote } from "../edition/limits";
 import type { SessionContext } from "../edition/context";
 import { SERVICE } from "../edition/identity";
+import { guardedFetch, NotPublicError } from "../net/guarded-fetch";
 
 // Bringing feeds in from another reader. The OPML comes from stdin, a URL, or
 // the reader's Add field; whichever way, the new feeds are fetched straight
@@ -98,8 +99,11 @@ export async function fetchOpml(url: string, fetchImpl: typeof fetch = fetch): P
   if (hasCredentials(url)) throw new Error(authRefusal(url));
   if (!/^https?:\/\//i.test(url)) throw new Error("An OPML address starts with http:// or https://.");
   let res: Response;
-  try { res = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(15_000), headers: { "User-Agent": SERVICE.fetchAgent } }); }
-  catch (e) { throw new Error(`Could not reach that address (${e instanceof Error ? e.message.split("\n")[0] : String(e)}).`); }
+  try { res = await guardedFetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": SERVICE.fetchAgent } }, { fetchImpl }); }
+  catch (e) {
+    if (e instanceof NotPublicError) throw new Error(e.message);
+    throw new Error(`Could not reach that address (${e instanceof Error ? e.message.split("\n")[0] : String(e)}).`);
+  }
   if (!res.ok) throw new Error(`Could not fetch that address (HTTP ${res.status}).`);
   if (Number(res.headers.get("content-length") ?? 0) > MAX_OPML_BYTES) throw new Error("That file is too large to be an OPML export.");
   const text = await res.text();

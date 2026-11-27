@@ -25,7 +25,7 @@ test("a worker run records a run row, failures by kind, a stdout summary and the
   let db = openDatabase(dbPath); q.ensureUser(db, "u");
   q.addFeed(db, "u", `${base}/ok`, "ok", null); q.addFeed(db, "u", `${base}/404`, "gone", null); q.addFeed(db, "u", `${base}/429`, "slow", null);
   closeDatabase(db);
-  const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   expect(code).toBe(0);
   expect(out).toMatch(/fetch run: attempted=3 ok=1 304=0 failed=2 stalled=0 disabled=0 rate_limited_hosts=1 new_items=1 seconds=\d+/);
@@ -47,7 +47,7 @@ test("a stalled feed whose probe is due is fetched with source probe", async () 
   const f = q.addFeed(db, "u", `${base}/404`, "gone", null);
   db.run("UPDATE feeds SET fetch_state='stalled', state_since='2026-11-01T00:00:00.000Z', failing_since='2026-10-29T00:00:00.000Z', fail_count=5, next_probe_after='2026-11-02T00:00:00.000Z' WHERE id = ?", [f]);
   closeDatabase(db);
-  const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
   const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
   expect(code).toBe(0);
   expect(out).toContain("attempted=1");
@@ -69,7 +69,7 @@ test("an orphan feed with items does not end the run: it is pruned, the run fini
   db.run("INSERT INTO user_item_state (user_id, item_id, read) VALUES ('v', ?, 1)", [itemId]);
   db.run("DELETE FROM subscriptions WHERE feed_id = ?", [orphan]);
   closeDatabase(db);
-  const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   expect(code).toBe(0);
   expect(err).not.toContain("FOREIGN KEY");

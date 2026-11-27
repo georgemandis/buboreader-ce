@@ -5,6 +5,11 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.22.2 — 2026-11-27
+
+- **Check this if your feeds are on your own network.** The server now fetches feeds, OPML files and images only from public internet addresses, never `localhost` or a private network, so a reader cannot point it at machines only it can reach. To read feeds from your own network, start the server with `BUBO_ALLOW_PRIVATE_ADDRESSES=1`.
+- The reader draws properly when the server's environment has `CI` set (it used to show a blank screen).
+
 ## 0.22.1 — 2026-11-27
 
 - Over SSH, `import <address>` no longer waits for input it doesn't need, and neither does `crosspoint` given a file.

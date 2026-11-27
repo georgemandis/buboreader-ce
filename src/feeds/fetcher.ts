@@ -4,6 +4,7 @@ import { salvageTruncated } from "./salvage";
 import type { ParsedFeed } from "./parser";
 import { normalizeItem } from "./parser";
 import { SERVICE } from "../edition/identity";
+import { guardedFetch } from "../net/guarded-fetch";
 
 const USER_AGENT = SERVICE.feedAgent;
 const parser = new Parser();
@@ -51,9 +52,8 @@ export async function fetchFeed(url: string, opts: FetchOptions = {}): Promise<F
     if (opts.etag) headers["If-None-Match"] = opts.etag;
     if (opts.lastModified) headers["If-Modified-Since"] = opts.lastModified;
 
-    const response = await fetch(url, {
+    const response = await guardedFetch(url, {
       headers,
-      redirect: "follow",
       signal: AbortSignal.timeout(10000),
     });
 
@@ -155,9 +155,8 @@ export function discoverFeedsFromHTML(html: string, baseUrl: string): Discovered
 }
 
 export async function discoverFeeds(pageUrl: string): Promise<DiscoveredFeed[]> {
-  const response = await fetch(pageUrl, {
+  const response = await guardedFetch(pageUrl, {
     headers: { "User-Agent": USER_AGENT },
-    redirect: "follow",
     signal: AbortSignal.timeout(10000),
   });
 

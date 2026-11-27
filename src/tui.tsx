@@ -7,6 +7,7 @@ import { openDatabase, closeDatabase } from "./db/database";
 import { ensureUser, touchSession, readAndStampTuiSession, readAndStampVersion, takeResumePost, getUserPost } from "./db/queries";
 import { MOUSE_OFF } from "./input/mouse";
 import { exitLines, updateNotice, startupNotice } from "./drain";
+import { renderOptions } from "./render-options";
 import { installCrashGuard } from "./crash";
 import { remoteCommand } from "./edition/identity";
 import { LOCAL_CONTEXT } from "./edition/context";
@@ -67,7 +68,7 @@ let drained: string | null = null;
 // the reader is never left reading a stack trace (see crash.ts).
 let crashUnmount: (() => void) | undefined;
 installCrashGuard({ host: userIdFlag ? remoteCommand().replace(/^ssh\s+/, "") : null, unmount: () => crashUnmount?.() });
-const instance = render(<App db={db} userId={userId} ctx={ctx} notice={notice} lastTuiAt={lastTuiAt} dataDir={dirname(dbPath)} resumePostId={resumePostId} onDrainExit={v => { drained = v; }} />, { alternateScreen: true, incrementalRendering: true });
+const instance = render(<App db={db} userId={userId} ctx={ctx} notice={notice} lastTuiAt={lastTuiAt} dataDir={dirname(dbPath)} resumePostId={resumePostId} onDrainExit={v => { drained = v; }} />, renderOptions(process.stdout));
 crashUnmount = () => instance.unmount();
 instance.waitUntilExit().then(() => {
   process.stdout.write(MOUSE_OFF);

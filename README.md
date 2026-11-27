@@ -111,6 +111,7 @@ To run an open server that accepts any key, set `BUBO_ALLOW_ANY_KEY=1`. Each new
 | `BUBO_HOST_KEY` | unset | The server's ed25519 host key in PEM form. When unset, the key is read from (or created at) `.ssh/id_ed25519` |
 | `BUBO_MAX_SESSIONS` | from RAM | How many interactive sessions run at once. Each one is a Bun process of about 150 MB, so the default is worked out from the machine's memory |
 | `BUBO_METRICS_ADDR` | unset | An address such as `127.0.0.1:9100` to serve Prometheus metrics at `/metrics` |
+| `BUBO_ALLOW_PRIVATE_ADDRESSES` | off | `1` lets the server fetch feeds, OPML files and images from private network addresses (your home network, `localhost`). Off, it fetches only public addresses, which is what an open or shared server wants |
 | `BUBO_CONNECT` | `ssh bubo` | How readers reach this server, for example `ssh -p 2222 bubo.example.com`. The help, the agent guide and the restart notice show it |
 
 The server listens on port 2222. Keep the host key somewhere safe: if it changes, every client will warn that the server's identity has changed.

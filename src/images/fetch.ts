@@ -1,4 +1,5 @@
 import { SERVICE } from "../edition/identity";
+import { guardedFetch } from "../net/guarded-fetch";
 const MAX_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
 
@@ -6,7 +7,7 @@ export interface FetchedImage { bytes: Uint8Array; mediaType: string; }
 
 export async function fetchImage(url: string): Promise<FetchedImage | null> {
   try {
-    const res = await fetch(url, {
+    const res = await guardedFetch(url, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { "User-Agent": SERVICE.fetchAgent, Accept: "image/*" },
     });

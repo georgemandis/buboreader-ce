@@ -615,10 +615,14 @@ export function pruneOldItems(db: Database, maxAgeDays: number = 90): number {
     AND s.id IS NULL
   `;
   const prune = db.transaction((days: number): number => {
+    // Counted up front: inside a transaction bun:sqlite's `.changes` is a running total, not the last statement's.
+    const n = (db.query(`SELECT COUNT(*) c FROM (${doomed})`).get(days) as { c: number }).c;
+    if (n === 0) return 0;
     db.run(`DELETE FROM user_item_state WHERE item_id IN (${doomed})`, [days]);
     // Anything else the edition keeps about these posts goes too (edition/store.ts).
     forgetItems(db, doomed, [days]);
-    return db.run(`DELETE FROM feed_items WHERE id IN (${doomed})`, [days]).changes;
+    db.run(`DELETE FROM feed_items WHERE id IN (${doomed})`, [days]);
+    return n;
   });
   return prune(maxAgeDays);
 }

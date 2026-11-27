@@ -1,4 +1,5 @@
 import { SERVICE } from "../edition/identity";
+import { guardedFetch } from "../net/guarded-fetch";
 export interface EpubImage {
   data: Uint8Array;
   mediaType: string;
@@ -22,7 +23,7 @@ export async function fetchImages(urls: string[]): Promise<Map<string, EpubImage
 
   await Promise.all(unique.map(async (url) => {
     try {
-      const res = await fetch(url, {
+      const res = await guardedFetch(url, {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         headers: { "User-Agent": SERVICE.fetchAgent },
       });

@@ -1,6 +1,6 @@
 {
   "name": "bubo-reader",
-  "version": "0.22.1",
+  "version": "0.22.2",
   "module": "tui.tsx",
   "type": "module",
   "private": true,
