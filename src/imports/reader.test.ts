@@ -78,3 +78,10 @@ test("the summary in words", async () => {
   const r = await importFromReader(db, "u", source([star({ url: "https://a.example/1", feedUrl: "https://a.example/feed" }), star({ url: "https://gone.example/p" })]), LOCAL_CONTEXT, { fetcher });
   expect(readerImportSummary(r)).toBe("From Fakebin: imported 2 feeds. Fetched 2: 1 new post.\n2 stars: 1 in its feed, 1 in Imported stars.");
 });
+
+test("run again, the summary says the feeds are already followed (there is no file to speak of)", async () => {
+  const src = source([star({ url: "https://a.example/1", feedUrl: "https://a.example/feed" })]);
+  await importFromReader(db, "u", src, LOCAL_CONTEXT, { fetcher });
+  const again = await importFromReader(db, "u", src, LOCAL_CONTEXT, { fetcher });
+  expect(readerImportSummary(again)).toBe("From Fakebin: you already follow all 2 feeds.\n1 star: 1 already starred here.");
+});

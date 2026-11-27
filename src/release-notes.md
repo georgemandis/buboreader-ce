@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.23.2 — 2026-11-27
+
+- Importing from another reader a second time now says plainly that you already follow its feeds.
+
 ## 0.23.1 — 2026-11-27
 
 - Bubo now spells things the American way throughout: color, behavior, favorite, centered.

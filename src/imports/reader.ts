@@ -91,7 +91,10 @@ const n = (count: number, one: string, many = `${one}s`) => `${count.toLocaleStr
 
 /** What an import from another reader says when it is done. */
 export function readerImportSummary(r: ReaderImportResult): string {
-  const feeds = r.feeds.found === 0 ? "no feeds." : importSummary(r.feeds).replace(/^Imported/, "imported");
+  const f = r.feeds;
+  const feeds = f.found === 0 ? "no feeds."
+    : f.imported === 0 && f.skippedAtCap === 0 && f.locked.length === 0 ? (f.found === 1 ? "you already follow its one feed." : `you already follow all ${f.found.toLocaleString("en-US")} feeds.`)
+    : importSummary(f).replace(/^Imported/, "imported");
   const lines = [`From ${r.source}: ${feeds}`];
   if (r.stars.total === 0) lines.push("No stars.");
   else {
