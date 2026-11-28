@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.27.3 — 2026-11-28
+
+- Nothing you will notice.
+
 ## 0.27.2 — 2026-11-28
 
 - The README names Ghostty among the terminals that show images, and says where the name comes from.
