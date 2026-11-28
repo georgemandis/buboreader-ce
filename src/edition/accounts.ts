@@ -14,3 +14,6 @@ export const ACCOUNT_SYNC_MS = 15 * 60_000;
 
 export async function accountSync(_db: Database, _userId: string, _ctx: SessionContext, _opts: object = {}): Promise<AccountNews> { return { kind: "none" }; }
 export function answerMerge(_db: Database, userId: string, _ctx: SessionContext, _into: string, _choice: MergeChoice): { accountId: string } { return { accountId: userId }; }
+
+/** Never shown here: accountSync never answers "choose". */
+export function MergeQuestion(_props: { onAnswer: (choice: MergeChoice) => void; onLater: () => void }): null { return null; }
