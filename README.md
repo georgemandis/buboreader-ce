@@ -32,7 +32,7 @@ Run locally, `bubo` is the same TUI and CLI without the SSH layer.
 
 ## Features
 
-- Articles rendered as styled text, with links, code blocks and images (Kitty, iTerm2, Sixel or Unicode half-blocks)
+- Articles rendered as styled text, with links, code blocks and images (in Ghostty, Kitty, iTerm2 and Sixel terminals, or as Unicode half-blocks anywhere else)
 - Stars, read tracking, and a `/` filter language with saved searches on the Home screen
 - Full-text search across everything you have fetched
 - OPML import and export, and a direct import of feeds and starred posts from Feedbin, FreshRSS, Miniflux, The Old Reader and BazQux (Feeds → `i`)
@@ -239,7 +239,7 @@ cd server && go test ./...
 
 ## The name
 
-Bubo is the robot owl from Clash of the Titans (1981). The original Bubo RSS was named after it because a robot owl felt like the right mascot for a robot that fetches your feeds.
+Bubo is the robot owl from Clash of the Titans (1981). I chose it because it's a cute character I remember from childhood, a robot owl feels like a good mascot for a feed reader, and Bubo is a cute, memorable name.
 
 ## License
 
