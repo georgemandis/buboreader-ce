@@ -17,7 +17,7 @@ import { ArticleView } from "../components/article-view";
 import * as q from "../db/queries";
 import { renderMarkdown, useLinkMode } from "../render/content";
 import { getPostMarkdown, isPostCached } from "../render/post-cache";
-import { useFullArticle, fullArticleHints, LINK_QUESTION, type FullArticleDeps } from "../hooks/use-full-article";
+import { useFullArticle, fullArticleHints, type FullArticleDeps } from "../hooks/use-full-article";
 import { filterPosts } from "./post-filter";
 import { ImageViewer } from "../components/image-viewer";
 import { Dialog } from "../components/dialog";
@@ -538,9 +538,9 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
           ) : (
             <>
               {fullArticle.status ? <Text color={theme.success}>{fullArticle.status}</Text> : null}
-              {fullArticle.choices ? <Text color={theme.accent}>{LINK_QUESTION}</Text> : null}
+              {fullArticle.choices ? <Text color={theme.accent}>{fullArticle.question}</Text> : null}
               {fullArticle.choices ? fullArticle.choices.map((c, i) => <Text key={c.url} wrap="truncate">{`  ${i + 1}  ${c.label}`}</Text>) : null}
-              <ArticleView post={selectedPost} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0) - (fullArticle.status ? 1 : 0) - (fullArticle.choices ? fullArticle.choices.length + 1 : 0)} scrollOffset={articleScrollOffset} onClampedOffset={setArticleScrollOffset} onImageClick={openImage} onLinkClick={clickLink} />
+              <ArticleView post={selectedPost} db={db} full={fullArticle.full} fullReady={fullArticle.readyKind} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0) - (fullArticle.status ? 1 : 0) - (fullArticle.choices ? fullArticle.choices.length + 1 : 0)} scrollOffset={articleScrollOffset} onClampedOffset={setArticleScrollOffset} onImageClick={openImage} onLinkClick={clickLink} />
             </>
           )}
         </Box>

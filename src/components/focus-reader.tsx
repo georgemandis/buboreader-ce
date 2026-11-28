@@ -10,7 +10,7 @@ import { ArticleView } from "./article-view";
 import { ImageViewer } from "./image-viewer";
 import { extractImages } from "../render/images";
 import { getPostMarkdown } from "../render/post-cache";
-import { useFullArticle, fullArticleHints, LINK_QUESTION, type FullArticleDeps } from "../hooks/use-full-article";
+import { useFullArticle, fullArticleHints, type FullArticleDeps } from "../hooks/use-full-article";
 import type { SessionContext } from "../edition/context";
 import { useProtocolStore } from "../images/protocol-context";
 import type { PostWithState } from "../types";
@@ -147,10 +147,10 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
       <Text dimColor>{stripText}</Text>
       {followOffer ? <Text dimColor>You don't follow {followOffer.feedTitle}. <Text color={theme.accent}>a</Text> subscribes.</Text> : null}
       {said ? <Text color={theme.success}>{said}</Text> : null}
-      {asked ? <Text color={theme.accent}>{LINK_QUESTION}</Text> : null}
+      {asked ? <Text color={theme.accent}>{fullArticle.question}</Text> : null}
       {asked ? asked.map((c, i) => <Text key={c.url} wrap="truncate">{`  ${i + 1}  ${c.label}`}</Text>) : null}
       <Box paddingLeft={centerPad(w - 2, textCap)}>
-      <ArticleView post={post} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={w - 2} height={h - stripLines} scrollOffset={scroll} onClampedOffset={setScroll} onImageClick={n => { if (images.length >= n) setImageIndex(n - 1); }} onLinkClick={url => { stdout?.write(`\x1b]52;c;${Buffer.from(url).toString("base64")}\x07`); say(LINK_CLICK_NOTICE); }} />
+      <ArticleView post={post} db={db} full={fullArticle.full} fullReady={fullArticle.readyKind} width={w - 2} height={h - stripLines} scrollOffset={scroll} onClampedOffset={setScroll} onImageClick={n => { if (images.length >= n) setImageIndex(n - 1); }} onLinkClick={url => { stdout?.write(`\x1b]52;c;${Buffer.from(url).toString("base64")}\x07`); say(LINK_CLICK_NOTICE); }} />
       </Box>
     </Box>
   );

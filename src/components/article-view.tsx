@@ -29,10 +29,10 @@ interface ArticleViewProps {
   /** The whole article, fetched from the post's site: drawn in place of the feed's version, and said so in the meta line. */
   full?: { markdown: string; host: string; kind?: "post" | "linked" } | null;
   /** One is kept for this post and f would show it. */
-  fullReady?: boolean;
+  fullReady?: boolean | "post" | "linked" | null;
 }
 
-export const ArticleView = React.memo(function ArticleView({ post, db, width: available, height, scrollOffset = 0, onClampedOffset, onImageClick, onLinkClick, full = null, fullReady = false }: ArticleViewProps) {
+export const ArticleView = React.memo(function ArticleView({ post, db, width: available, height, scrollOffset = 0, onClampedOffset, onImageClick, onLinkClick, full = null, fullReady = null }: ArticleViewProps) {
   // The reader's text-width cap (Settings): on a wide terminal the article stops at a readable measure.
   const cap = useTextWidth();
   const width = available ? capWidth(available, cap) : cap || undefined;
@@ -74,7 +74,7 @@ export const ArticleView = React.memo(function ArticleView({ post, db, width: av
   if (when) metaParts.push(when);
   if (imageCount) metaParts.push(plural(imageCount, "image"));
   if (full) metaParts.push(`${full.kind === "linked" ? "Linked article" : "Full article"} · from ${full.host}`);
-  else if (fullReady) metaParts.push("Full article ready (f)");
+  else if (fullReady) metaParts.push(`${fullReady === "linked" ? "Linked" : "Full"} article ready (f)`);
   const metaLine = metaParts.join(" · ");
 
   // Header line count for height calculation: title + meta + separator, always.

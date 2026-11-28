@@ -133,6 +133,10 @@ test("a link post with two links: the question and the choices are drawn; a numb
   expect(s.lastFrame()).toContain("The rebuttal, whole.");
   expect(s.lastFrame()).toContain("Linked article · from other.example");
   expect(s.lastFrame()).not.toContain("Fetch what it links to?");
+  await s.type("f"); await sleep(30);                            // back to the feed's version: the announcement names what is kept
+  expect(s.lastFrame()).toContain("Linked article ready (f)");
+  await s.type("f"); await s.type("F"); await sleep(30);         // F on a linked article with two links: asked again
+  expect(s.lastFrame()).toContain("Fetch which link?");
   await s.unmount();
 });
 

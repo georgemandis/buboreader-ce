@@ -7,7 +7,7 @@ import type { SessionContext } from "./context";
 
 export interface FullArticle { markdown: string; title: string; source: "plain" | "browser"; fetchedAt: string; kind: "post" | "linked"; url: string }
 export type FullArticleOutcome = { ok: true; article: FullArticle } | { ok: false; message: string; nothingMore?: true };
-export type LinkPostsMode = "ask" | "fetch" | "leave";
+export type LinkPostsMode = "ask" | "leave";
 export type FullArticleSwitch = "on" | "off" | "supporters" | "unavailable";
 
 export function fullArticleSwitch(_db: Database, _userId: string, _ctx: SessionContext): FullArticleSwitch { return "unavailable"; }

@@ -24,6 +24,8 @@ const EDITION: FullArticleDeps = { switchFor: fullArticleSwitch, stored: storedF
 export const FETCHING = "Fetching the article…";
 /** Asked above the list of links, when a link post names more than one. */
 export const LINK_QUESTION = "The feed already has the whole post. Fetch what it links to?";
+/** Asked when a linked article is already showing and the reader wants a different one. */
+export const LINK_QUESTION_AGAIN = "Fetch which link?";
 /** How long a failure stays on screen. */
 const SAY_MS = 4000;
 /** How much of the feed's version is sent along, so a short extraction can be checked against it. */
@@ -34,6 +36,10 @@ export interface FullArticleState {
   offered: boolean;
   /** An article is kept for this post: f shows it at once. */
   ready: boolean;
+  /** Which kind is kept: the post's own page, or a page it links to. Null when none is. */
+  readyKind: "post" | "linked" | null;
+  /** What is being asked, while `choices` is set. */
+  question: string;
   /** The whole article is on screen (not the feed's version). */
   showing: boolean;
   /** What to draw instead of the feed's version, while showing: the post's own page, or the page it links to. */
@@ -44,7 +50,7 @@ export interface FullArticleState {
   choices: PostLink[] | null;
   /** f: fetch and show, show the kept one, or go back to the feed's version. */
   toggle(): void;
-  /** F: fetch it again, replacing the kept one. Only while showing. */
+  /** F: fetch it again, replacing the kept one; on a linked article whose post has several links, ask which. Only while showing. */
   refetch(): void;
   /** A number key while being asked: fetch that link (1 is the first). */
   choose(n: number): void;
@@ -57,9 +63,15 @@ const hostOf = (link: string | null): string | null => {
   try { const u = new URL(link); return u.protocol === "http:" || u.protocol === "https:" ? u.hostname.replace(/^www\./, "") : null; } catch { return null; }
 };
 
+// The platform's own word segmenter (Unicode's rules), as the fetcher uses: Chinese, Japanese and Thai
+// are written without spaces, and splitting on spaces would count a whole article as a few words.
+const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+
 /** How long a post's text is, for telling the fetcher what the feed already carried. */
 export function wordCount(markdown: string): number {
-  return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+  let n = 0;
+  for (const s of segmenter.segment(markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"))) if (s.isWordLike) n++;
+  return n;
 }
 
 /**
@@ -76,6 +88,7 @@ export function useFullArticle(db: Database, who: { userId: string; ctx: Session
   const [showing, setShowing] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [choices, setChoices] = useState<PostLink[] | null>(null);
+  const [question, setQuestion] = useState(LINK_QUESTION);
   const current = useRef<number | null>(postId);
   const fetching = useRef(false);
   const sayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -120,9 +133,10 @@ export function useFullArticle(db: Database, who: { userId: string; ctx: Session
         // The post's links are read only when they will be used.
         const found = mode === "leave" ? { links: [], skipped: null } : postLinks(feedMarkdown, post.link);
         if (found.links.length === 0 && found.skipped) { say(`It links to a ${found.skipped}, not an article.`); return; }
+        // Asked even when there is one link: nothing a post links to is fetched until the reader names it.
         if (found.links.length > 0) {
-          if (found.links.length === 1 || mode === "fetch") { run({ linkedUrl: found.links[0]!.url }); return; }
           setStatus(null);
+          setQuestion(LINK_QUESTION);
           setChoices(found.links);
           return;
         }
@@ -140,9 +154,14 @@ export function useFullArticle(db: Database, who: { userId: string; ctx: Session
   }, [offered, showing, article, choices, post?.id, feedMarkdown]);
 
   const refetch = useCallback(() => {
-    if (!offered || !showing) return;
+    if (!offered || !showing || !who || !post) return;
+    // A linked article, and the post links to more than one page: which one is the reader's to say.
+    if (article?.kind === "linked" && deps.linkMode(db, who.userId, who.ctx) !== "leave") {
+      const found = postLinks(feedMarkdown, post.link);
+      if (found.links.length > 1) { setQuestion(LINK_QUESTION_AGAIN); setChoices(found.links); return; }
+    }
     run({ force: true });
-  }, [offered, showing, post?.id, feedMarkdown]);
+  }, [offered, showing, article, post?.id, feedMarkdown]);
 
   const choose = useCallback((n: number) => {
     const pick = choices?.[n - 1];
@@ -157,7 +176,8 @@ export function useFullArticle(db: Database, who: { userId: string; ctx: Session
     const from = (article.kind === "linked" ? hostOf(article.url) : null) ?? host;
     return from ? { markdown: article.markdown, host: from, kind: article.kind } : null;
   }, [showing, article, host]);
-  return { offered, ready: offered && article !== null, showing: full !== null, full, status, choices: offered ? choices : null, toggle, refetch, choose, dismiss };
+  const ready = offered && article !== null;
+  return { offered, ready, readyKind: ready ? article!.kind : null, question, showing: full !== null, full, status, choices: offered ? choices : null, toggle, refetch, choose, dismiss };
 }
 
 /** The footer's words for f and F. Nothing when the feature is not offered on this post. */
