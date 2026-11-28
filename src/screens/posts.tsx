@@ -17,6 +17,7 @@ import { ArticleView } from "../components/article-view";
 import * as q from "../db/queries";
 import { renderMarkdown, useLinkMode } from "../render/content";
 import { getPostMarkdown, isPostCached } from "../render/post-cache";
+import { useFullArticle, fullArticleHints, wordCount, type FullArticleDeps } from "../hooks/use-full-article";
 import { filterPosts } from "./post-filter";
 import { ImageViewer } from "../components/image-viewer";
 import { Dialog } from "../components/dialog";
@@ -52,6 +53,8 @@ export const POSTS_HINTS = {
 };
 
 interface PostsScreenProps {
+  /** Test seam for the whole-article fetch (f). */
+  fullArticleDeps?: FullArticleDeps;
   db: Database;
   userId: string;
   /** Hosted instance: the free tier keeps a limited number of saved searches. */
@@ -97,7 +100,7 @@ function Divider({ height }: { height: number }) {
   );
 }
 
-export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, category, onBack, onActivePaneChange, autoReadMs, initialFilterQuery = "", layout = "panes", contextLabel, breadcrumbs, home = false, reserveRows = 0, emptyMessage: emptyOverride, initialSelection, onSelectionChange, onCurrentPost, pinPostId, onHomeState, onChanged }: PostsScreenProps) {
+export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, category, onBack, onActivePaneChange, autoReadMs, initialFilterQuery = "", layout = "panes", contextLabel, breadcrumbs, home = false, reserveRows = 0, emptyMessage: emptyOverride, initialSelection, onSelectionChange, onCurrentPost, pinPostId, onHomeState, onChanged, fullArticleDeps }: PostsScreenProps) {
   const [selectedIndex, setSelectedIndex] = useState(initialSelection?.index ?? 0);
   // Focus reader (focus layout or narrow terminal): open over the list.
   const [focusOpen, setFocusOpen] = useState(false);
@@ -179,8 +182,13 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
     }, autoReadMs);
     return () => clearTimeout(t);
   }, [autoReadMs, selectedPostId, selectedUnread, db, userId]);
-  const images = useMemo(() => selectedPost ? extractImages(getPostMarkdown(db, selectedPost.id), selectedPost.link || "") : [], [selectedPost?.id]);
   const focusMode = home || layout === "focus" || columns < 80;
+  // The whole article on demand (f), for the article beside the list. In focus mode the reader over the list has its own.
+  const reader = useMemo(() => ({ userId, ctx, deps: fullArticleDeps }), [userId, ctx, fullArticleDeps]);
+  const feedMarkdown = useMemo(() => (selectedPost ? getPostMarkdown(db, selectedPost.id) : ""), [db, selectedPost?.id]);
+  const fullArticle = useFullArticle(db, focusMode ? null : reader, selectedPost, wordCount(feedMarkdown), fullArticleDeps);
+  useEffect(() => { setArticleScrollOffset(0); }, [fullArticle.showing]);
+  const images = useMemo(() => selectedPost ? extractImages(fullArticle.full?.markdown ?? feedMarkdown, selectedPost.link || "") : [], [selectedPost?.id, feedMarkdown, fullArticle.full?.markdown]);
   // The reader is open only while there is a post to read and we are in focus mode (a resize can end it).
   const readerOpen = focusOpen && focusMode && selectedPost !== null;
   useEffect(() => { if (focusOpen && !readerOpen) setFocusOpen(false); }, [focusOpen, readerOpen]);
@@ -215,9 +223,11 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
     if (readerOpen || imageIndex !== null || confirmMarkAll) return [];
     if (savingName !== null) return POSTS_HINTS.saving;
     if (filterEditing) return POSTS_HINTS.filter;
-    if (!focusMode && activePane === "article") return POSTS_HINTS.article(images.length);
-    return POSTS_HINTS.list({ starred: filter === "starred", showRead, panes: !focusMode, home, images: images.length });
-  }, [readerOpen, imageIndex, confirmMarkAll, savingName, filterEditing, focusMode, activePane, filter, showRead, home, images.length]);
+    // f and F sit before the last hint (back or quit). F belongs to the article pane alone: on Home it opens Feeds.
+    const withFull = (list: Hint[], refetch: boolean) => [...list.slice(0, -1), ...fullArticleHints(fullArticle, refetch), list[list.length - 1]!];
+    if (!focusMode && activePane === "article") return withFull(POSTS_HINTS.article(images.length), true);
+    return withFull(POSTS_HINTS.list({ starred: filter === "starred", showRead, panes: !focusMode, home, images: images.length }), false);
+  }, [readerOpen, imageIndex, confirmMarkAll, savingName, filterEditing, focusMode, activePane, filter, showRead, home, images.length, fullArticle.offered, fullArticle.showing]);
   useChrome(home ? { hints } : { breadcrumbs: breadcrumbs ?? [contextLabel ?? (filter === "starred" ? "Starred" : "Posts")], hints });
   const capturing = readerOpen || imageIndex !== null || confirmMarkAll || filterEditing || savingName !== null;
   useEffect(() => { onHomeState?.({ reader: readerOpen, capturing }); }, [readerOpen, capturing]);
@@ -385,6 +395,8 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
       }
 
       const current = posts[index] ?? null;
+      if (ch === "f") { fullArticle.toggle(); break; }
+      if (ch === "F" && activePane === "article") { fullArticle.refetch(); break; }
       if (ch === "i") {
         if (images.length > 0) setImageIndex(0); else showNotice("No images in this post");
         break;
@@ -490,7 +502,7 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
           onOpen={p => { q.setRead(db, userId, p.id, true, { opened: true }); setLingerRead(prev => new Set(prev).add(p.id)); }}
           onToggleStar={p => { q.setStarred(db, userId, p.id, !p.starred); setOverrides(m => new Map(m).set(p.id, { ...m.get(p.id), starred: p.starred ? 0 : 1 })); }}
           onToggleRead={p => { q.setRead(db, userId, p.id, !p.read); setOverrides(m => new Map(m).set(p.id, { ...m.get(p.id), read: p.read ? 0 : 1 })); }}
-          width={columns} height={availableHeight} notice={notice}
+          width={columns} height={availableHeight} notice={notice} reader={reader}
         />
       );
     }
@@ -515,7 +527,10 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
           {markAllDialog ? markAllDialog : imageIndex !== null && selectedPost ? (
             <ImageViewer images={images} index={imageIndex} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0) - 3} protocol={imageProtocol} top={2 + (readIndicator ? 1 : 0) + 1 + 2} left={listWidth + 1 + 1} />
           ) : (
-            <ArticleView post={selectedPost} db={db} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0)} scrollOffset={articleScrollOffset} onClampedOffset={setArticleScrollOffset} onImageClick={openImage} onLinkClick={clickLink} />
+            <>
+              {fullArticle.status ? <Text color={theme.success}>{fullArticle.status}</Text> : null}
+              <ArticleView post={selectedPost} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0) - (fullArticle.status ? 1 : 0)} scrollOffset={articleScrollOffset} onClampedOffset={setArticleScrollOffset} onImageClick={openImage} onLinkClick={clickLink} />
+            </>
           )}
         </Box>
       </Box>

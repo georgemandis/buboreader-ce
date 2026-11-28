@@ -10,6 +10,8 @@ import { ArticleView } from "./article-view";
 import { ImageViewer } from "./image-viewer";
 import { extractImages } from "../render/images";
 import { getPostMarkdown } from "../render/post-cache";
+import { useFullArticle, fullArticleHints, wordCount, type FullArticleDeps } from "../hooks/use-full-article";
+import type { SessionContext } from "../edition/context";
 import { useProtocolStore } from "../images/protocol-context";
 import type { PostWithState } from "../types";
 import { useChrome, type Hint } from "./chrome";
@@ -34,6 +36,8 @@ export interface FocusReaderProps {
   onToggleStar?: (post: PostWithState) => void;
   onToggleRead?: (post: PostWithState) => void;
   followOffer?: { feedTitle: string; onFollow: () => void };
+  /** Whose list this is, so the whole article can be fetched for them (f). Leave out where nothing may be fetched. `deps` is a test seam. */
+  reader?: { userId: string; ctx: SessionContext; deps?: FullArticleDeps };
   width?: number;
   height?: number;
   notice?: string;
@@ -41,7 +45,7 @@ export interface FocusReaderProps {
 
 const truncate = (s: string, n: number) => (n <= 1 ? "" : Array.from(s).length > n ? Array.from(s).slice(0, n - 1).join("") + "…" : s);
 
-export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, readOnly = false, onOpen, onToggleStar, onToggleRead, followOffer, width, height, notice }: FocusReaderProps) {
+export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, readOnly = false, onOpen, onToggleStar, onToggleRead, followOffer, width, height, notice, reader }: FocusReaderProps) {
   const theme = useTheme();
   const untitledMode = useUntitledMode();
   const textCap = useTextWidth();   // with a text-width cap the article sits in the middle of the screen
@@ -59,15 +63,20 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const say = (t: string) => { setFlash(t); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setFlash(""), 2000); };
   useEffect(() => { setScroll(0); setImageIndex(null); }, [post?.id]);
-  const images = useMemo(() => (post ? extractImages(getPostMarkdown(db, post.id), post.link || "") : []), [db, post?.id]);
+  // The whole article on demand (f), where the edition offers it and this is the reader's own post list.
+  const feedMarkdown = useMemo(() => (post ? getPostMarkdown(db, post.id) : ""), [db, post?.id]);
+  const fullArticle = useFullArticle(db, readOnly || !reader ? null : reader, post, wordCount(feedMarkdown), reader?.deps);
+  useEffect(() => { setScroll(0); }, [fullArticle.showing]);
+  const images = useMemo(() => (post ? extractImages(fullArticle.full?.markdown ?? feedMarkdown, post.link || "") : []), [feedMarkdown, fullArticle.full?.markdown, post?.id]);
 
   const hints = useMemo<Hint[]>(() => imageIndex !== null ? [] : [
     { key: "n/p", label: "next/prev", priority: 1 }, { key: "j/k", label: "scroll", priority: 1 },
     ...(readOnly ? [] : [{ key: "s", label: post?.starred ? "unstar" : "star", priority: 2 }, { key: "m", label: "read/unread", priority: 2 }]),
     { key: "y", label: "copy link", priority: 2 }, ...(images.length ? [{ key: "i", label: plural(images.length, "image"), priority: 3 }] : []),
     ...(followOffer ? [{ key: "a", label: "follow", priority: 2 }] : []),
+    ...fullArticleHints(fullArticle),
     { key: "^d/^u", label: "½ page", priority: 7 }, { key: "g/G", label: "top/end", priority: 7 }, { key: "Space", label: "page", priority: 8 }, { key: "Esc/u", label: "back", priority: 0 },
-  ], [imageIndex, readOnly, post?.starred, !!followOffer, images.length]);
+  ], [imageIndex, readOnly, post?.starred, !!followOffer, images.length, fullArticle.offered, fullArticle.showing]);
   useChrome({ hints });
 
   const go = (to: number) => {
@@ -99,6 +108,8 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
     if (input === "i") { if (images.length > 0) setImageIndex(0); else say("No images in this post"); }
     if (input === "y" && post?.link) { stdout?.write(`\x1b]52;c;${Buffer.from(post.link).toString("base64")}\x07`); say("Copied link to clipboard"); }
     if (input === "a" && followOffer) followOffer.onFollow();
+    if (input === "f") fullArticle.toggle();
+    if (input === "F") fullArticle.refetch();
     if (!readOnly && post) {
       if (input === "s") onToggleStar?.(post);
       if (input === "m") onToggleRead?.(post);
@@ -113,7 +124,8 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
   const fixed = `${heat}${strip.label} · ${index + 1}/${posts.length} · n next · p prev`;
   const room = w - 2 - fixed.length - 3;
   const stripText = next && room > 4 ? `${fixed}   ${truncate(postTitle(next, untitledMode), room)}` : truncate(fixed, w - 2);
-  const stripLines = 1 + (followOffer ? 1 : 0) + (flash || notice ? 1 : 0);
+  const said = flash || fullArticle.status || notice;
+  const stripLines = 1 + (followOffer ? 1 : 0) + (said ? 1 : 0);
 
   if (imageIndex !== null) {
     return (
@@ -127,9 +139,9 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
     <Box flexDirection="column" paddingX={1}>
       <Text dimColor>{stripText}</Text>
       {followOffer ? <Text dimColor>You don't follow {followOffer.feedTitle}. <Text color={theme.accent}>a</Text> subscribes.</Text> : null}
-      {(flash || notice) ? <Text color={theme.success}>{flash || notice}</Text> : null}
+      {said ? <Text color={theme.success}>{said}</Text> : null}
       <Box paddingLeft={centerPad(w - 2, textCap)}>
-      <ArticleView post={post} db={db} width={w - 2} height={h - stripLines} scrollOffset={scroll} onClampedOffset={setScroll} onImageClick={n => { if (images.length >= n) setImageIndex(n - 1); }} onLinkClick={url => { stdout?.write(`\x1b]52;c;${Buffer.from(url).toString("base64")}\x07`); say(LINK_CLICK_NOTICE); }} />
+      <ArticleView post={post} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={w - 2} height={h - stripLines} scrollOffset={scroll} onClampedOffset={setScroll} onImageClick={n => { if (images.length >= n) setImageIndex(n - 1); }} onLinkClick={url => { stdout?.write(`\x1b]52;c;${Buffer.from(url).toString("base64")}\x07`); say(LINK_CLICK_NOTICE); }} />
       </Box>
     </Box>
   );

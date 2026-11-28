@@ -6,7 +6,7 @@ import type { SessionContext } from "./context";
 // Bubo Reader CE adds nothing to Settings: no rows, no views, and everyone
 // designs their own owl.
 
-export interface SettingsRow { key: string; label: string; hint: string; after: string; title?: string }
+export interface SettingsRow { key: string; label: string; hint: string; after: string; title?: string; section?: string }
 export function settingsRows(_db: Database, _userId: string, _ctx: SessionContext): SettingsRow[] { return []; }
 export function activateSetting(_key: string, _db: Database, _userId: string, _ctx: SessionContext): boolean { return false; }
 

@@ -26,9 +26,13 @@ interface ArticleViewProps {
   onImageClick?: (n: number) => void;
   /** A plain click on "Open in browser" or on a URL line (the terminal gave Bubo the click). */
   onLinkClick?: (url: string) => void;
+  /** The whole article, fetched from the post's site: drawn in place of the feed's version, and said so in the meta line. */
+  full?: { markdown: string; host: string } | null;
+  /** One is kept for this post and f would show it. */
+  fullReady?: boolean;
 }
 
-export const ArticleView = React.memo(function ArticleView({ post, db, width: available, height, scrollOffset = 0, onClampedOffset, onImageClick, onLinkClick }: ArticleViewProps) {
+export const ArticleView = React.memo(function ArticleView({ post, db, width: available, height, scrollOffset = 0, onClampedOffset, onImageClick, onLinkClick, full = null, fullReady = false }: ArticleViewProps) {
   // The reader's text-width cap (Settings): on a wide terminal the article stops at a readable measure.
   const cap = useTextWidth();
   const width = available ? capWidth(available, cap) : cap || undefined;
@@ -41,11 +45,12 @@ export const ArticleView = React.memo(function ArticleView({ post, db, width: av
   // Fetch content lazily when db is provided, otherwise use post's own content
   const { markdown, imageCount } = useMemo(() => {
     if (!post) return { markdown: "", imageCount: 0 };
-    const raw = db ? getPostMarkdown(db, post.id) : htmlToMarkdown(post.content || post.summary || "");
+    // The whole article, fetched from the post's site, when the reader asked for it; the feed's version otherwise.
+    const raw = full ? full.markdown : db ? getPostMarkdown(db, post.id) : htmlToMarkdown(post.content || post.summary || "");
     // Images render as numbered placeholders (with absolute URLs); the viewer
     // shows them on demand. The count comes from the raw markdown.
     return { markdown: replaceImagesWithPlaceholders(raw, post.link || ""), imageCount: extractImages(raw, post.link || "").length };
-  }, [post?.id]);
+  }, [post?.id, full?.markdown]);
 
   if (!post) {
     return (
@@ -68,6 +73,8 @@ export const ArticleView = React.memo(function ArticleView({ post, db, width: av
   const when = articleDate(post.pubDate);
   if (when) metaParts.push(when);
   if (imageCount) metaParts.push(plural(imageCount, "image"));
+  if (full) metaParts.push(`Full article · from ${full.host}`);
+  else if (fullReady) metaParts.push("Full article ready (f)");
   const metaLine = metaParts.join(" · ");
 
   // Header line count for height calculation: title + meta + separator, always.

@@ -119,6 +119,11 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
   const ownOwl = useMemo(() => ownOwlAllowed(db, userId, ctx), [db, userId, ctx, view]);
   const savedCount = useMemo(() => q.listSavedFilters(db, userId).length, [db, userId, view]);
   const savedNote = useMemo(() => savedSummary(db, userId, ctx), [db, userId, ctx, view]);
+  // Sections the edition adds whole (Experimental, on the hosted service): each label once, its rows under it.
+  const editionSections: Row[] = [...new Set(extraRows.filter(x => x.section).map(x => x.section!))].flatMap(label => [
+    { kind: "section" as const, label },
+    ...extraRows.filter(x => x.section === label).map(e => ({ kind: "row" as const, key: e.key, label: e.label, hint: e.hint })),
+  ]);
   // Sections (dim labels the cursor skips) and rows: `Label: value`, each with a one-line hint.
   const ownRows: Row[] = [
     { kind: "section", label: "Reading" },
@@ -134,6 +139,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
     { kind: "row", key: "textwidth", label: `Text width: ${textWidthLabel(textWidth)}`, hint: "How wide article text runs on a wide terminal." },
     { kind: "section", label: "Account" },
     { kind: "row", key: "name", label: `Your name: ${displayName ?? "not set"}`, hint: accountNotes(ctx).nameHint },
+    ...editionSections,
     { kind: "section", label: "Bubo" },
     ...(limits.updateNow ? [{ kind: "row" as const, key: "update", label: "Update feeds now", hint: "Fetches every feed right away." }] : []),
     { kind: "row", key: "stats", label: "Stats", hint: "Feeds, posts, unread and starred counts." },
@@ -142,7 +148,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
   ];
   // Each of the edition's rows follows the row it names (which may itself be one of the edition's).
   const rows: Row[] = [];
-  const place = (row: Row) => { rows.push(row); if (row.kind === "row") for (const e of extraRows.filter(x => x.after === row.key)) place({ kind: "row", key: e.key, label: e.label, hint: e.hint }); };
+  const place = (row: Row) => { rows.push(row); if (row.kind === "row") for (const e of extraRows.filter(x => !x.section && x.after === row.key)) place({ kind: "row", key: e.key, label: e.label, hint: e.hint }); };
   ownRows.forEach(place);
   const menuItems = rows.map((r, i) => ({ ...r, i })).filter(r => r.kind === "row") as (Extract<Row, { kind: "row" }> & { i: number })[];
   const selectedPos = Math.max(0, menuItems.findIndex(r => r.key === selectedKey));

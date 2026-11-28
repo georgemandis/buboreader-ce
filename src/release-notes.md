@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.24.0 — 2026-11-27
+
+- Nothing you will notice: groundwork shared with the hosted service.
+
 ## 0.23.3 — 2026-11-27
 
 - Feeds on WordPress.com and the sites it hosts add and update again. They had been refused by mistake since 0.22.2.

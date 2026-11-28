@@ -19,6 +19,7 @@ test("the menu is grouped into sections in order; the cursor starts on the first
   const s = mount(60);   // under 70 columns there is no owl beside the rows, so lines are just the labels
   const f = s.lastFrame();
   order(f, ["Reading", "> Layout: two panes", "Appearance", "Theme: Bubo", "Account", "Your name: not set", "Bubo", "Update feeds now", "Stats", "About"]);
+  expect(f).not.toContain("Experimental");   // a section only an edition with something to try out adds
   expect(f).toMatch(/>\s+Layout: two panes/);
   await s.type("j");
   expect(s.lastFrame()).toMatch(/>\s+Auto-read after 5 s: off/);

@@ -131,6 +131,8 @@ export function SearchScreen({ db, userId, onBack, onActivePaneChange, ctx = LOC
   }, [readerOpen, mode, focusMode, activePane, query, suggestCtx, savingName, confirmMarkAll]);
   useChrome({ breadcrumbs: savedName ? ["Saved", savedName] : ["Search"], hints });
 
+  // Whose results these are, so the focus reader can fetch a whole article for them (f).
+  const reader = useMemo(() => ({ userId, ctx }), [userId, ctx]);
   useInput((input, key) => {
     if (readerOpen || confirmMarkAll) return;   // the FocusReader or the dialog owns the keys
     if (savingName !== null) {
@@ -248,7 +250,7 @@ export function SearchScreen({ db, userId, onBack, onActivePaneChange, ctx = LOC
   // Focus mode (setting, or a narrow terminal): results alone, reader over them.
   if (focusMode) {
     if (readerOpen && selectedPost) {
-      return <FocusReader db={db} posts={results} index={selectedIndex} onIndexChange={selectPost} onBack={() => setFocusOpen(false)} onOpen={markOpened} onToggleStar={toggleStar} onToggleRead={toggleRead} strip={{ label: savedName ?? "Search" }} width={columns} height={availableHeight} />;
+      return <FocusReader db={db} posts={results} index={selectedIndex} onIndexChange={selectPost} onBack={() => setFocusOpen(false)} reader={reader} onOpen={markOpened} onToggleStar={toggleStar} onToggleRead={toggleRead} strip={{ label: savedName ?? "Search" }} width={columns} height={availableHeight} />;
     }
     return (
       <Box flexDirection="column" height={availableHeight}>
