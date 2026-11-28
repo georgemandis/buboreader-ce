@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.25.2 — 2026-11-27
+
+- Nothing you will notice. The Docker setup in the README is now checked automatically with every release.
+
 ## 0.25.1 — 2026-11-27
 
 - Nothing you will notice: groundwork shared with the hosted service.

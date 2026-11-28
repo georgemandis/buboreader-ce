@@ -121,7 +121,7 @@ export function useFullArticle(db: Database, who: { userId: string; ctx: Session
     setStatus(FETCHING);
     deps.fetch(db, who.userId, who.ctx, post, { feedWords: wordCount(feedMarkdown), feedStart: openingWords(feedMarkdown, FEED_START_WORDS), ...how }).then(
       out => out,
-      (): FullArticleOutcome => ({ ok: false, message: "Full articles are unavailable right now." }),
+      (): FullArticleOutcome => ({ ok: false, message: "Could not fetch the article." }),
     ).then(out => {
       // The reader has moved on (or left): the article is kept for the post, and shown to nobody.
       if (!alive.current || current.current !== id) return;

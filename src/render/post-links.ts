@@ -36,6 +36,16 @@ function web(raw: string): URL | null {
   } catch { return null; }
 }
 
+/**
+ * Not offered: a bare number address, the machine itself, a home-network name. The fetcher refuses these
+ * anyway (and it is the one that decides); this only keeps them out of the reader's choices.
+ */
+function looksPublic(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (h.startsWith("[") || /^\d+(\.\d+){3}$/.test(h)) return false;                   // IPv6 and IPv4 literals
+  return h.includes(".") && h !== "localhost" && !/\.(local|localhost|internal|lan|home)$/.test(h);
+}
+
 function labelFor(u: URL): string {
   const path = u.pathname.replace(/\/+$/, "");
   const text = bare(u.hostname) + path;
@@ -92,7 +102,7 @@ export function postLinks(markdown: string, postLink: string | null): PostLinks 
     const u = web(raw);
     if (!u) continue;
     const host = bare(u.hostname);
-    if (host === ownHost) continue;
+    if (host === ownHost || !looksPublic(u.hostname)) continue;
     if (VIDEO_HOSTS.test(host)) { video = true; continue; }
     if (FILE.test(u.pathname)) { file = true; continue; }
     const page = u.href.replace(/#.*$/, "");        // a #fragment is the same page

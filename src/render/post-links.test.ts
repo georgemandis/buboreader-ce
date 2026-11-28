@@ -74,3 +74,8 @@ test("an address carrying a username or password is never followed", () => {
 test("youtube-nocookie is video too", () => {
   expect(postLinks("[v](https://www.youtube-nocookie.com/embed/abc)", POST)).toEqual({ links: [], skipped: "video" });
 });
+
+test("addresses that are plainly not on the public internet are never offered", () => {
+  const md = "[a](http://127.0.0.1:8080/x) [b](http://169.254.169.254/latest) [c](http://localhost/manage) [d](http://nas.local/) [e](http://10.0.0.5/) [f](http://[::1]/) [g](http://intranet/) [ok](https://ok.example/p)";
+  expect(postLinks(md, POST).links.map(l => l.host)).toEqual(["ok.example"]);
+});
