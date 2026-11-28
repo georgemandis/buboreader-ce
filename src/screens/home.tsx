@@ -158,7 +158,7 @@ export function HomeScreen({ db, userId, ctx, lastTuiAt, notice, selection, onSe
         </>
       ) : null}
       <PostsScreen
-        db={db} userId={userId} filter="unread" home reserveRows={reserve} autoReadMs={autoReadMs}
+        db={db} userId={userId} ctx={ctx} filter="unread" home reserveRows={reserve} autoReadMs={autoReadMs}
         emptyMessage={`Nothing new. ${plural(readCount, "read post")} in Posts.`}
         initialSelection={selection} onSelectionChange={onSelectionChange} onCurrentPost={onCurrentPost} pinPostId={resumePostId ?? undefined}
         onHomeState={s => { setState(prev => (prev.reader === s.reader && prev.capturing === s.capturing ? prev : s)); }}
