@@ -17,7 +17,7 @@ import { ArticleView } from "../components/article-view";
 import * as q from "../db/queries";
 import { renderMarkdown, useLinkMode } from "../render/content";
 import { getPostMarkdown, isPostCached } from "../render/post-cache";
-import { useFullArticle, fullArticleHints, wordCount, type FullArticleDeps } from "../hooks/use-full-article";
+import { useFullArticle, fullArticleHints, LINK_QUESTION, type FullArticleDeps } from "../hooks/use-full-article";
 import { filterPosts } from "./post-filter";
 import { ImageViewer } from "../components/image-viewer";
 import { Dialog } from "../components/dialog";
@@ -186,7 +186,7 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
   // The whole article on demand (f), for the article beside the list. In focus mode the reader over the list has its own.
   const reader = useMemo(() => ({ userId, ctx, deps: fullArticleDeps }), [userId, ctx, fullArticleDeps]);
   const feedMarkdown = useMemo(() => (selectedPost ? getPostMarkdown(db, selectedPost.id) : ""), [db, selectedPost?.id]);
-  const fullArticle = useFullArticle(db, focusMode ? null : reader, selectedPost, wordCount(feedMarkdown), fullArticleDeps);
+  const fullArticle = useFullArticle(db, focusMode ? null : reader, selectedPost, feedMarkdown, fullArticleDeps);
   useEffect(() => { setArticleScrollOffset(0); }, [fullArticle.showing]);
   const images = useMemo(() => selectedPost ? extractImages(fullArticle.full?.markdown ?? feedMarkdown, selectedPost.link || "") : [], [selectedPost?.id, feedMarkdown, fullArticle.full?.markdown]);
   // The reader is open only while there is a post to read and we are in focus mode (a resize can end it).
@@ -221,15 +221,16 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
   // The focus reader, image viewer and dialog publish their own while open.
   const hints = useMemo<Hint[]>(() => {
     if (readerOpen || imageIndex !== null || confirmMarkAll) return [];
+    if (fullArticle.choices) return fullArticleHints(fullArticle);
     if (savingName !== null) return POSTS_HINTS.saving;
     if (filterEditing) return POSTS_HINTS.filter;
     // f and F sit before the last hint (back or quit). F belongs to the article pane alone: on Home it opens Feeds.
     const withFull = (list: Hint[], refetch: boolean) => [...list.slice(0, -1), ...fullArticleHints(fullArticle, refetch), list[list.length - 1]!];
     if (!focusMode && activePane === "article") return withFull(POSTS_HINTS.article(images.length), true);
     return withFull(POSTS_HINTS.list({ starred: filter === "starred", showRead, panes: !focusMode, home, images: images.length }), false);
-  }, [readerOpen, imageIndex, confirmMarkAll, savingName, filterEditing, focusMode, activePane, filter, showRead, home, images.length, fullArticle.offered, fullArticle.showing]);
+  }, [readerOpen, imageIndex, confirmMarkAll, savingName, filterEditing, focusMode, activePane, filter, showRead, home, images.length, fullArticle.offered, fullArticle.showing, !!fullArticle.choices]);
   useChrome(home ? { hints } : { breadcrumbs: breadcrumbs ?? [contextLabel ?? (filter === "starred" ? "Starred" : "Posts")], hints });
-  const capturing = readerOpen || imageIndex !== null || confirmMarkAll || filterEditing || savingName !== null;
+  const capturing = readerOpen || imageIndex !== null || confirmMarkAll || filterEditing || savingName !== null || !!fullArticle.choices;
   useEffect(() => { onHomeState?.({ reader: readerOpen, capturing }); }, [readerOpen, capturing]);
   useEffect(() => { onSelectionChange?.({ index: selectedIndex, scroll: listScrollOffset, filter: filterQuery, postId: posts[selectedIndex]?.id }); }, [selectedIndex, listScrollOffset, filterQuery, posts]);
   useEffect(() => { onCurrentPost?.(selectedPostId ?? null); }, [selectedPostId]);
@@ -337,6 +338,14 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
       }
       const r = editLine({ value: savingName, cursor: savingCursor ?? savingName.length }, input, key, { max: 60 });
       if (r.handled) { setSavingName(r.value); setSavingCursor(r.cursor); }
+      return;
+    }
+
+    // Being asked which link to fetch (and nothing above is covering the question): a number answers,
+    // Esc (or f) drops the question, nothing else is heard.
+    if (fullArticle.choices && !filterEditing && savingName === null && !confirmMarkAll) {
+      if (key.escape || input === "f") fullArticle.dismiss();
+      else if (/^[1-9]$/.test(input)) fullArticle.choose(Number(input));
       return;
     }
 
@@ -529,7 +538,9 @@ export function PostsScreen({ db, userId, ctx = LOCAL_CONTEXT, filter, feedId, c
           ) : (
             <>
               {fullArticle.status ? <Text color={theme.success}>{fullArticle.status}</Text> : null}
-              <ArticleView post={selectedPost} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0) - (fullArticle.status ? 1 : 0)} scrollOffset={articleScrollOffset} onClampedOffset={setArticleScrollOffset} onImageClick={openImage} onLinkClick={clickLink} />
+              {fullArticle.choices ? <Text color={theme.accent}>{LINK_QUESTION}</Text> : null}
+              {fullArticle.choices ? fullArticle.choices.map((c, i) => <Text key={c.url} wrap="truncate">{`  ${i + 1}  ${c.label}`}</Text>) : null}
+              <ArticleView post={selectedPost} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={articleWidth - 2} height={availableHeight - 1 - (readIndicator ? 1 : 0) - (fullArticle.status ? 1 : 0) - (fullArticle.choices ? fullArticle.choices.length + 1 : 0)} scrollOffset={articleScrollOffset} onClampedOffset={setArticleScrollOffset} onImageClick={openImage} onLinkClick={clickLink} />
             </>
           )}
         </Box>

@@ -27,7 +27,7 @@ interface ArticleViewProps {
   /** A plain click on "Open in browser" or on a URL line (the terminal gave Bubo the click). */
   onLinkClick?: (url: string) => void;
   /** The whole article, fetched from the post's site: drawn in place of the feed's version, and said so in the meta line. */
-  full?: { markdown: string; host: string } | null;
+  full?: { markdown: string; host: string; kind?: "post" | "linked" } | null;
   /** One is kept for this post and f would show it. */
   fullReady?: boolean;
 }
@@ -73,7 +73,7 @@ export const ArticleView = React.memo(function ArticleView({ post, db, width: av
   const when = articleDate(post.pubDate);
   if (when) metaParts.push(when);
   if (imageCount) metaParts.push(plural(imageCount, "image"));
-  if (full) metaParts.push(`Full article · from ${full.host}`);
+  if (full) metaParts.push(`${full.kind === "linked" ? "Linked article" : "Full article"} · from ${full.host}`);
   else if (fullReady) metaParts.push("Full article ready (f)");
   const metaLine = metaParts.join(" · ");
 

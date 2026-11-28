@@ -10,7 +10,7 @@ import { ArticleView } from "./article-view";
 import { ImageViewer } from "./image-viewer";
 import { extractImages } from "../render/images";
 import { getPostMarkdown } from "../render/post-cache";
-import { useFullArticle, fullArticleHints, wordCount, type FullArticleDeps } from "../hooks/use-full-article";
+import { useFullArticle, fullArticleHints, LINK_QUESTION, type FullArticleDeps } from "../hooks/use-full-article";
 import type { SessionContext } from "../edition/context";
 import { useProtocolStore } from "../images/protocol-context";
 import type { PostWithState } from "../types";
@@ -65,18 +65,18 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
   useEffect(() => { setScroll(0); setImageIndex(null); }, [post?.id]);
   // The whole article on demand (f), where the edition offers it and this is the reader's own post list.
   const feedMarkdown = useMemo(() => (post ? getPostMarkdown(db, post.id) : ""), [db, post?.id]);
-  const fullArticle = useFullArticle(db, readOnly || !reader ? null : reader, post, wordCount(feedMarkdown), reader?.deps);
+  const fullArticle = useFullArticle(db, readOnly || !reader ? null : reader, post, feedMarkdown, reader?.deps);
   useEffect(() => { setScroll(0); }, [fullArticle.showing]);
   const images = useMemo(() => (post ? extractImages(fullArticle.full?.markdown ?? feedMarkdown, post.link || "") : []), [feedMarkdown, fullArticle.full?.markdown, post?.id]);
 
-  const hints = useMemo<Hint[]>(() => imageIndex !== null ? [] : [
+  const hints = useMemo<Hint[]>(() => imageIndex !== null ? [] : fullArticle.choices ? fullArticleHints(fullArticle) : [
     { key: "n/p", label: "next/prev", priority: 1 }, { key: "j/k", label: "scroll", priority: 1 },
     ...(readOnly ? [] : [{ key: "s", label: post?.starred ? "unstar" : "star", priority: 2 }, { key: "m", label: "read/unread", priority: 2 }]),
     { key: "y", label: "copy link", priority: 2 }, ...(images.length ? [{ key: "i", label: plural(images.length, "image"), priority: 3 }] : []),
     ...(followOffer ? [{ key: "a", label: "follow", priority: 2 }] : []),
     ...fullArticleHints(fullArticle),
     { key: "^d/^u", label: "½ page", priority: 7 }, { key: "g/G", label: "top/end", priority: 7 }, { key: "Space", label: "page", priority: 8 }, { key: "Esc/u", label: "back", priority: 0 },
-  ], [imageIndex, readOnly, post?.starred, !!followOffer, images.length, fullArticle.offered, fullArticle.showing]);
+  ], [imageIndex, readOnly, post?.starred, !!followOffer, images.length, fullArticle.offered, fullArticle.showing, !!fullArticle.choices]);
   useChrome({ hints });
 
   const go = (to: number) => {
@@ -94,6 +94,12 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
       if (input === "n" || input === "j" || key.downArrow || key.rightArrow) { setImageIndex(i => Math.min((i ?? 0) + 1, images.length - 1)); return; }
       if (input === "p" || input === "k" || key.upArrow || key.leftArrow) { setImageIndex(i => Math.max((i ?? 0) - 1, 0)); return; }
       if (input === "b") { protocolStore.set("halfblock"); setImageProtocol("halfblock"); return; }
+      return;
+    }
+    // Being asked which link to fetch: a number answers, Esc (or f) drops the question, nothing else is heard.
+    if (fullArticle.choices) {
+      if (key.escape || input === "f") fullArticle.dismiss();
+      else if (/^[1-9]$/.test(input)) fullArticle.choose(Number(input));
       return;
     }
     if (isBack(input, key)) { onBack(); return; }
@@ -125,7 +131,8 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
   const room = w - 2 - fixed.length - 3;
   const stripText = next && room > 4 ? `${fixed}   ${truncate(postTitle(next, untitledMode), room)}` : truncate(fixed, w - 2);
   const said = flash || fullArticle.status || notice;
-  const stripLines = 1 + (followOffer ? 1 : 0) + (said ? 1 : 0);
+  const asked = fullArticle.choices;
+  const stripLines = 1 + (followOffer ? 1 : 0) + (said ? 1 : 0) + (asked ? asked.length + 1 : 0);
 
   if (imageIndex !== null) {
     return (
@@ -140,6 +147,8 @@ export function FocusReader({ db, posts, index, onIndexChange, onBack, strip, re
       <Text dimColor>{stripText}</Text>
       {followOffer ? <Text dimColor>You don't follow {followOffer.feedTitle}. <Text color={theme.accent}>a</Text> subscribes.</Text> : null}
       {said ? <Text color={theme.success}>{said}</Text> : null}
+      {asked ? <Text color={theme.accent}>{LINK_QUESTION}</Text> : null}
+      {asked ? asked.map((c, i) => <Text key={c.url} wrap="truncate">{`  ${i + 1}  ${c.label}`}</Text>) : null}
       <Box paddingLeft={centerPad(w - 2, textCap)}>
       <ArticleView post={post} db={db} full={fullArticle.full} fullReady={fullArticle.ready} width={w - 2} height={h - stripLines} scrollOffset={scroll} onClampedOffset={setScroll} onImageClick={n => { if (images.length >= n) setImageIndex(n - 1); }} onLinkClick={url => { stdout?.write(`\x1b]52;c;${Buffer.from(url).toString("base64")}\x07`); say(LINK_CLICK_NOTICE); }} />
       </Box>

@@ -12,26 +12,30 @@ import type { FullArticle, FullArticleOutcome } from "../edition/articles";
 const db = null as unknown as Database;
 const who = { userId: "u", ctx: LOCAL_CONTEXT };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const art = (markdown: string): FullArticle => ({ markdown, title: "T", source: "plain", fetchedAt: "2026-11-27T00:00:00Z" });
+const art = (markdown: string, more: Partial<FullArticle> = {}): FullArticle => ({ markdown, title: "T", source: "plain", fetchedAt: "2026-11-27T00:00:00Z", kind: "post", url: "https://www.kottke.org/p1", ...more });
+/** Seventeen words, as a feed's teaser might be. */
+const TEASER = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen";
 type Post = { id: number; link: string | null };
 
 /** Deps whose fetch resolves only when the test says so. */
-function fake(opts: { sw?: "on" | "off" | "supporters" | "unavailable"; stored?: Record<number, FullArticle> } = {}) {
-  const calls: { id: number; force: boolean; feedWords: number }[] = [];
+function fake(opts: { sw?: "on" | "off" | "supporters" | "unavailable"; stored?: Record<number, FullArticle>; mode?: "ask" | "fetch" | "leave" } = {}) {
+  const calls: { id: number; force: boolean; feedWords: number; linkedUrl?: string; feedStart?: string }[] = [];
   const pending: ((o: FullArticleOutcome) => void)[] = [];
+  const starts: string[] = [];
   const deps: FullArticleDeps = {
     switchFor: () => opts.sw ?? "on",
     stored: (_db, id) => opts.stored?.[id] ?? null,
-    fetch: (_db, _u, _c, post, o) => { calls.push({ id: post.id, force: !!o.force, feedWords: o.feedWords }); return new Promise(res => pending.push(res)); },
+    linkMode: () => opts.mode ?? "ask",
+    fetch: (_db, _u, _c, post, o) => { calls.push({ id: post.id, force: !!o.force, feedWords: o.feedWords, ...(o.linkedUrl ? { linkedUrl: o.linkedUrl } : {}) }); starts.push(o.feedStart ?? ""); return new Promise(res => pending.push(res)); },
   };
-  return { deps, calls, answer: (o: FullArticleOutcome) => pending.shift()!(o) };
+  return { deps, calls, starts, answer: (o: FullArticleOutcome) => pending.shift()!(o) };
 }
 
-function Probe({ posts, deps, enabled = true }: { posts: Post[]; deps: FullArticleDeps; enabled?: boolean }) {
+function Probe({ posts, deps, enabled = true, markdown = TEASER }: { posts: Post[]; deps: FullArticleDeps; enabled?: boolean; markdown?: string }) {
   const [i, setI] = React.useState(0);
-  const fa = useFullArticle(db, enabled ? who : null, posts[i]!, 17, deps);
-  useInput(input => { if (input === "f") fa.toggle(); if (input === "F") fa.refetch(); if (input === "n") setI(x => Math.min(x + 1, posts.length - 1)); });
-  return <Text>{`post=${posts[i]!.id} offered=${fa.offered} ready=${fa.ready} showing=${fa.showing} full=${fa.full ? `${fa.full.host}|${fa.full.markdown}` : "-"} status=${fa.status ?? "-"}`}</Text>;
+  const fa = useFullArticle(db, enabled ? who : null, posts[i]!, markdown, deps);
+  useInput((input, key) => { if (key.escape) fa.dismiss(); else if (/^[1-9]$/.test(input)) fa.choose(Number(input)); else if (input === "f") fa.toggle(); if (input === "F") fa.refetch(); if (input === "n") setI(x => Math.min(x + 1, posts.length - 1)); });
+  return <Text>{`post=${posts[i]!.id} offered=${fa.offered} ready=${fa.ready} showing=${fa.showing} full=${fa.full ? `${fa.full.kind === "linked" ? "LINKED " : ""}${fa.full.host}|${fa.full.markdown}` : "-"} status=${fa.status ?? "-"} choices=${fa.choices ? fa.choices.map(c => c.host).join(",") : "-"}`}</Text>;
 }
 const P1 = { id: 1, link: "https://www.kottke.org/p1" }, P2 = { id: 2, link: "https://b.example/p2" };
 
@@ -126,4 +130,103 @@ test("a silent refusal (an empty message) shows nothing", async () => {
   f.answer({ ok: false, message: "" }); await sleep(30);
   expect(s.lastFrame()).toContain("showing=false full=- status=-");
   await s.unmount();
+});
+
+// Link posts (0.25.0): when the post's own page has nothing more, follow what it links to.
+const NOTHING: FullArticleOutcome = { ok: false, nothingMore: true, message: "The feed already has the whole post." };
+const ONE = "Someone built [a robot that folds laundry](https://robots.example/laundry), slowly.";
+const TWO = "See [the essay](https://mag.example/essay) and [the rebuttal](https://www.other.example/reply), both good.";
+const linkedArt = (md: string, url: string) => art(md, { kind: "linked", url });
+
+test("the feed's opening words go along with the first request", async () => {
+  const f = fake();
+  const s = mountScreen(<Probe posts={[P1]} deps={f.deps} markdown={ONE} />, { columns: 200, rows: 5 });
+  await sleep(30); await s.type("f");
+  expect(f.starts).toEqual(["Someone built a robot that folds laundry, slowly."]);
+  await s.unmount();
+});
+
+test("nothing more on the post's page and one link in its text: that link is fetched, and shown as a linked article from its site", async () => {
+  const f = fake();
+  const s = mountScreen(<Probe posts={[P1]} deps={f.deps} markdown={ONE} />, { columns: 200, rows: 5 });
+  await sleep(30); await s.type("f");
+  f.answer(NOTHING); await sleep(30);
+  expect(f.calls.map(c => c.linkedUrl)).toEqual([undefined, "https://robots.example/laundry"]);
+  expect(s.lastFrame()).toContain("status=Fetching the article…");
+  f.answer({ ok: true, article: linkedArt("The robot, at length.", "https://robots.example/laundry") }); await sleep(30);
+  expect(s.lastFrame()).toContain("showing=true full=LINKED robots.example|The robot, at length. status=- choices=-");
+  await s.unmount();
+});
+
+test("two links and 'ask me': a choice is offered; a number fetches that one, Esc or moving on drops the question", async () => {
+  const f = fake();
+  const s = mountScreen(<Probe posts={[P1, P2]} deps={f.deps} markdown={TWO} />, { columns: 200, rows: 5 });
+  await sleep(30); await s.type("f"); f.answer(NOTHING); await sleep(30);
+  expect(s.lastFrame()).toContain("showing=false full=- status=- choices=mag.example,other.example");
+  expect(f.calls.length).toBe(1);
+  await s.type("7");                                  // not one of the choices: nothing
+  expect(f.calls.length).toBe(1);
+  await s.type("\x1b"); await sleep(30);
+  expect(s.lastFrame()).toContain("choices=-");
+  await s.type("f"); await sleep(30);                 // asks again (the page's answer is remembered by the edition; here the fake is asked anew)
+  f.answer(NOTHING); await sleep(30);
+  await s.type("2"); await sleep(30);
+  expect(f.calls.at(-1)).toEqual({ id: 1, force: false, feedWords: 8, linkedUrl: "https://www.other.example/reply" });
+  expect(s.lastFrame()).toContain("status=Fetching the article… choices=-");
+  f.answer({ ok: true, article: linkedArt("The rebuttal.", "https://www.other.example/reply") }); await sleep(30);
+  expect(s.lastFrame()).toContain("full=LINKED other.example|The rebuttal.");
+  await s.unmount();
+
+  const g = fake();
+  const t = mountScreen(<Probe posts={[P1, P2]} deps={g.deps} markdown={TWO} />, { columns: 200, rows: 5 });
+  await sleep(30); await t.type("f"); g.answer(NOTHING); await sleep(30);
+  expect(t.lastFrame()).toContain("choices=mag.example,other.example");
+  await t.type("n"); await sleep(30);
+  expect(t.lastFrame()).toContain("post=2");
+  expect(t.lastFrame()).toContain("choices=-");
+  expect(g.calls.length).toBe(1);
+  await t.unmount();
+});
+
+test("'fetch what they link to' takes the first link without asking; 'leave them' just says the feed has it", async () => {
+  const f = fake({ mode: "fetch" });
+  const s = mountScreen(<Probe posts={[P1]} deps={f.deps} markdown={TWO} />, { columns: 200, rows: 5 });
+  await sleep(30); await s.type("f"); f.answer(NOTHING); await sleep(30);
+  expect(f.calls.at(-1)!.linkedUrl).toBe("https://mag.example/essay");
+  expect(s.lastFrame()).toContain("choices=-");
+  await s.unmount();
+  const g = fake({ mode: "leave" });
+  const t = mountScreen(<Probe posts={[P1]} deps={g.deps} markdown={TWO} />, { columns: 200, rows: 5 });
+  await sleep(30); await t.type("f"); g.answer(NOTHING); await sleep(30);
+  expect(g.calls.length).toBe(1);
+  expect(t.lastFrame()).toContain("status=The feed already has the whole post. choices=-");
+  await t.unmount();
+});
+
+test.each([
+  ["no links at all", "Just a thought, nothing linked.", "The feed already has the whole post."],
+  ["only a video", "[Patti Smith's Tiny Desk Concert](https://www.youtube.com/watch?v=abc).", "It links to a video, not an article."],
+  ["only a file", "[The report](https://gov.example/report.pdf).", "It links to a file, not an article."],
+])("nothing more and %s: said plainly, nothing fetched", async (_what, markdown, message) => {
+  const f = fake();
+  const s = mountScreen(<Probe posts={[P1]} deps={f.deps} markdown={markdown} />, { columns: 200, rows: 5 });
+  await sleep(30); await s.type("f"); f.answer(NOTHING); await sleep(30);
+  expect(f.calls.length).toBe(1);
+  expect(s.lastFrame()).toContain(`status=${message} choices=-`);
+  await s.unmount();
+});
+
+test("a linked page that fails says why; a kept linked article shows at once, as linked, with no question", async () => {
+  const f = fake();
+  const s = mountScreen(<Probe posts={[P1]} deps={f.deps} markdown={ONE} />, { columns: 200, rows: 5 });
+  await sleep(30); await s.type("f"); f.answer(NOTHING); await sleep(30);
+  f.answer({ ok: false, message: "That site did not let Bubo in." }); await sleep(30);
+  expect(s.lastFrame()).toContain("showing=false full=- status=That site did not let Bubo in.");
+  await s.unmount();
+  const kept = fake({ stored: { 1: linkedArt("Kept linked piece.", "https://robots.example/laundry") }, mode: "leave" });
+  const t = mountScreen(<Probe posts={[P1]} deps={kept.deps} markdown={TWO} />, { columns: 200, rows: 5 });
+  await sleep(30); await t.type("f");
+  expect(t.lastFrame()).toContain("showing=true full=LINKED robots.example|Kept linked piece.");
+  expect(kept.calls).toEqual([]);
+  await t.unmount();
 });

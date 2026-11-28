@@ -24,10 +24,10 @@ beforeEach(() => {
 });
 afterEach(() => closeDatabase(db));
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const art = (markdown: string): FullArticle => ({ markdown, title: "T", source: "plain", fetchedAt: "2026-11-27T00:00:00Z" });
+const art = (markdown: string): FullArticle => ({ markdown, title: "T", source: "plain", fetchedAt: "2026-11-27T00:00:00Z", kind: "post", url: "https://kottke.example/a" });
 function fake(sw: "on" | "off" = "on") {
   const calls: { id: number; force: boolean }[] = []; const pending: ((o: FullArticleOutcome) => void)[] = [];
-  const deps: FullArticleDeps = { switchFor: () => sw, stored: () => null, fetch: (_d, _u, _c, post, o) => { calls.push({ id: post.id, force: !!o.force }); return new Promise(res => pending.push(res)); } };
+  const deps: FullArticleDeps = { switchFor: () => sw, linkMode: () => "ask", stored: () => null, fetch: (_d, _u, _c, post, o) => { calls.push({ id: post.id, force: !!o.force }); return new Promise(res => pending.push(res)); } };
   return { deps, calls, answer: (o: FullArticleOutcome) => pending.shift()!(o) };
 }
 function Hints() { const { hints } = useChromeState(); return <Text>{"HINTS " + hints.map(h => `${h.key} ${h.label}`).join(" | ")}</Text>; }

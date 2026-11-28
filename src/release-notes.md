@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.25.0 — 2026-11-27
+
+- Nothing you will notice: groundwork shared with the hosted service.
+
 ## 0.24.1 — 2026-11-27
 
 - Nothing you will notice: groundwork shared with the hosted service.

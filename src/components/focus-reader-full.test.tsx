@@ -25,20 +25,20 @@ beforeEach(() => {
 });
 afterEach(() => closeDatabase(db));
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const art = (markdown: string): FullArticle => ({ markdown, title: "T", source: "plain", fetchedAt: "2026-11-27T00:00:00Z" });
+const art = (markdown: string, more: Partial<FullArticle> = {}): FullArticle => ({ markdown, title: "T", source: "plain", fetchedAt: "2026-11-27T00:00:00Z", kind: "post", url: "https://www.kottke.example/a", ...more });
 
 function fake(stored: Record<number, FullArticle> = {}, sw: "on" | "off" = "on") {
-  const calls: { id: number; force: boolean }[] = []; const pending: ((o: FullArticleOutcome) => void)[] = [];
-  const deps: FullArticleDeps = { switchFor: () => sw, stored: (_d, id) => stored[id] ?? null, fetch: (_d, _u, _c, post, o) => { calls.push({ id: post.id, force: !!o.force }); return new Promise(res => pending.push(res)); } };
+  const calls: { id: number; force: boolean; linkedUrl?: string }[] = []; const pending: ((o: FullArticleOutcome) => void)[] = [];
+  const deps: FullArticleDeps = { switchFor: () => sw, linkMode: () => "ask", stored: (_d, id) => stored[id] ?? null, fetch: (_d, _u, _c, post, o) => { calls.push({ id: post.id, force: !!o.force, ...(o.linkedUrl ? { linkedUrl: o.linkedUrl } : {}) }); return new Promise(res => pending.push(res)); } };
   return { deps, calls, answer: (o: FullArticleOutcome) => pending.shift()!(o) };
 }
 function Hints() { const { hints } = useChromeState(); return <Text>{"HINTS " + hints.map(h => `${h.key} ${h.label}`).join(" | ")}</Text>; }
-function Harness({ deps, readOnly = false }: { deps?: FullArticleDeps; readOnly?: boolean }) {
+function Harness({ deps, readOnly = false, onBack = () => {} }: { deps?: FullArticleDeps; readOnly?: boolean; onBack?: () => void }) {
   const [index, setIndex] = React.useState(0);
   return (
     <ChromeProvider>
       <Box flexDirection="column">
-        <FocusReader db={db} posts={posts} index={index} onIndexChange={setIndex} onBack={() => {}} strip={{ label: "Posts" }} readOnly={readOnly} reader={deps ? { userId: "u", ctx: LOCAL_CONTEXT, deps } : undefined} height={20} />
+        <FocusReader db={db} posts={posts} index={index} onIndexChange={setIndex} onBack={onBack} strip={{ label: "Posts" }} readOnly={readOnly} reader={deps ? { userId: "u", ctx: LOCAL_CONTEXT, deps } : undefined} height={20} />
         <Hints />
       </Box>
     </ChromeProvider>
@@ -107,4 +107,47 @@ test("with the switch off, in a read-only preview, or with no reader given: no h
     expect(s.lastFrame()).toContain("Alpha teaser only");
     await s.unmount();
   }
+});
+
+// Link posts (0.25.0).
+test("a link post with two links: the question and the choices are drawn; a number fetches that one and it shows as a linked article", async () => {
+  const f = q.addFeed(db, "u", "https://links.example/feed", "Links", "https://links.example");
+  q.upsertFeedItems(db, f, [{ guid: "lp", title: "Two things", link: "https://links.example/two", content: '<p>See <a href="https://mag.example/essay">the essay</a> and <a href="https://other.example/reply">the rebuttal</a>.</p>', summary: "", pubDate: "2026-02-01T00:00:00Z", author: null, imageUrl: null }] as any);
+  posts = q.getUserPostList(db, "u", { filter: "all" });
+  expect(posts[0].title).toBe("Two things");
+  const k = fake();
+  const s = mountScreen(<Harness deps={k.deps} />, { columns: 120, rows: 30 });
+  await sleep(40); await s.type("f");
+  k.answer({ ok: false, nothingMore: true, message: "The feed already has the whole post." }); await sleep(40);
+  const frame = s.lastFrame();
+  expect(frame).toContain("The feed already has the whole post. Fetch what it links to?");
+  expect(frame).toMatch(/1\s+mag\.example/);
+  expect(frame).toMatch(/2\s+other\.example/);
+  expect(frame).toContain("1-9 fetch that link");
+  expect(frame).toContain("See the essay");                    // the post is still there under the question
+  await s.type("n"); await sleep(30);                            // while asked, other keys do nothing: still on this post
+  expect(s.lastFrame()).toContain("Fetch what it links to?");
+  await s.type("2"); await sleep(30);
+  expect(k.calls.at(-1)).toEqual({ id: posts[0].id, force: false, linkedUrl: "https://other.example/reply" });
+  k.answer({ ok: true, article: art("The rebuttal, whole.", { kind: "linked", url: "https://other.example/reply" }) }); await sleep(40);
+  expect(s.lastFrame()).toContain("The rebuttal, whole.");
+  expect(s.lastFrame()).toContain("Linked article · from other.example");
+  expect(s.lastFrame()).not.toContain("Fetch what it links to?");
+  await s.unmount();
+});
+
+test("Esc on the question drops it and stays in the reader", async () => {
+  const f = q.addFeed(db, "u", "https://links.example/feed", "Links", "https://links.example");
+  q.upsertFeedItems(db, f, [{ guid: "lp", title: "Two things", link: "https://links.example/two", content: '<p>See <a href="https://mag.example/essay">the essay</a> and <a href="https://other.example/reply">the rebuttal</a>.</p>', summary: "", pubDate: "2026-02-01T00:00:00Z", author: null, imageUrl: null }] as any);
+  posts = q.getUserPostList(db, "u", { filter: "all" });
+  let backs = 0;
+  const k = fake();
+  const s = mountScreen(<Harness deps={k.deps} onBack={() => { backs++; }} />, { columns: 120, rows: 30 });
+  await sleep(40); await s.type("f");
+  k.answer({ ok: false, nothingMore: true, message: "The feed already has the whole post." }); await sleep(40);
+  await s.type("\x1b"); await sleep(40);
+  expect(s.lastFrame()).not.toContain("Fetch what it links to?");
+  expect(s.lastFrame()).toContain("See the essay");
+  expect(backs).toBe(0);
+  await s.unmount();
 });
