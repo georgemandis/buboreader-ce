@@ -12,6 +12,8 @@ import { Loading } from "./components/loading";
 import { Header } from "./components/header";
 import { Footer } from "./components/footer";
 import { ChromeProvider, useChromeState } from "./components/chrome";
+import { useAccountSync } from "./hooks/use-account-sync";
+import { MergeQuestion } from "./components/merge-question";
 import { HomeScreen } from "./screens/home";
 import { HOME_START, type Screen, type HomeSelection } from "./screens/screen";
 import { HelpScreen } from "./screens/help";
@@ -75,17 +77,17 @@ function AppRoot(props: AppProps) {
   // body as that account: every
   // per-user setting (theme, mouse, links, layout, auto-read) is read again
   // for the account instead of staying as it was for the unknown key.
-  const [joinedAccount, setJoinedAccount] = useState<{ id: string; lastTuiAt: string | null } | null>(null);
+  const [joinedAccount, setJoinedAccount] = useState<{ id: string; lastTuiAt: string | null; notice?: string } | null>(null);
   const { db } = props;
-  const onJoinedAccount = useCallback((id: string) => setJoinedAccount({ id, lastTuiAt: q.readAndStampTuiSession(db, id) }), [db]);
+  const onJoinedAccount = useCallback((id: string, notice?: string) => setJoinedAccount({ id, lastTuiAt: q.readAndStampTuiSession(db, id), notice }), [db]);
   if (joinedAccount) {
     const ctx = props.ctx ? joinedContext(props.ctx) : props.ctx;
-    return <ChromeProvider><AppBody key={joinedAccount.id} {...props} userId={joinedAccount.id} ctx={ctx} needsEntry={false} notice={undefined} lastTuiAt={joinedAccount.lastTuiAt} resumePostId={null} /></ChromeProvider>;
+    return <ChromeProvider><AppBody key={joinedAccount.id} {...props} userId={joinedAccount.id} ctx={ctx} needsEntry={false} notice={joinedAccount.notice} lastTuiAt={joinedAccount.lastTuiAt} resumePostId={null} onJoinedAccount={onJoinedAccount} /></ChromeProvider>;
   }
   return <ChromeProvider><AppBody {...props} onJoinedAccount={onJoinedAccount} /></ChromeProvider>;
 }
 
-function AppBody({ db, userId: initialUserId, ctx = LOCAL_CONTEXT, needsEntry = false, entryPollMs, notice, lastTuiAt = null, onDrainExit, onIdleExit, sessionHost = false, initialDrain = null, drainSignals, dataDir, resumePostId = null, onJoinedAccount }: AppProps & { onJoinedAccount?: (accountId: string) => void }) {
+function AppBody({ db, userId: initialUserId, ctx = LOCAL_CONTEXT, needsEntry = false, entryPollMs, notice, lastTuiAt = null, onDrainExit, onIdleExit, sessionHost = false, initialDrain = null, drainSignals, dataDir, resumePostId = null, onJoinedAccount }: AppProps & { onJoinedAccount?: (accountId: string, notice?: string) => void }) {
   const [loading, setLoading] = useState(true);
   const [joined, setJoined] = useState(false);
   // A key accepted into an existing account continues as that account.
@@ -103,6 +105,8 @@ function AppBody({ db, userId: initialUserId, ctx = LOCAL_CONTEXT, needsEntry = 
   const { rows, columns: cols } = useTerminalSize();
   const { stdout } = useStdout();
   const chrome = useChromeState();
+  // Kept current with the edition's accounts, in the background, once the reader is in. Another account to carry on as restarts the body.
+  const accounts = useAccountSync(db, userId, ctx, !needsEntry || joined, (accountId, why) => { if (accountId !== userId) onJoinedAccount?.(accountId, why); });
   // A drain (deploy): the header counts down; at the deadline the reader's
   // place is saved (the post under the cursor on a post list, nothing
   // elsewhere), and the app exits so tui.tsx can print the two lines.
@@ -202,6 +206,10 @@ function AppBody({ db, userId: initialUserId, ctx = LOCAL_CONTEXT, needsEntry = 
   if (loading) {
     return <ThemeProvider name={themeName}><Loading onDone={handleLoadingDone} /></ThemeProvider>;
   }
+  // This key and the reader's account both have feeds: nothing else until they have said what to do (or "later").
+  if (accounts.question) {
+    return <ThemeProvider name={themeName}><MergeQuestion onAnswer={accounts.answer} onLater={accounts.later} /></ThemeProvider>;
+  }
 
 
 
@@ -225,7 +233,7 @@ function AppBody({ db, userId: initialUserId, ctx = LOCAL_CONTEXT, needsEntry = 
       <Box flexGrow={1} height={Math.max(1, rows - 4)} overflowY="hidden" flexDirection="column">
       <Box flexShrink={0} flexGrow={1}>
         {screen === "home" && (
-          <HomeScreen db={db} userId={userId} ctx={ctx} lastTuiAt={lastTuiAt} notice={notice} selection={homeSelection} onSelectionChange={setHomeSelection} onCurrentPost={noteCurrentPost} resumePostId={resumePostId} onNavigate={setScreen} onOpenSavedFilter={openSavedFilter} onOpenSavedList={() => { setSettingsView("saved"); setScreen("settings"); }} onQuit={exit} autoReadMs={autoRead ? AUTO_READ_MS : 0} />
+          <HomeScreen db={db} userId={userId} ctx={ctx} lastTuiAt={lastTuiAt} notice={notice ?? accounts.notice ?? undefined} selection={homeSelection} onSelectionChange={setHomeSelection} onCurrentPost={noteCurrentPost} resumePostId={resumePostId} onNavigate={setScreen} onOpenSavedFilter={openSavedFilter} onOpenSavedList={() => { setSettingsView("saved"); setScreen("settings"); }} onQuit={exit} autoReadMs={autoRead ? AUTO_READ_MS : 0} />
         )}
         {screen === "posts" && (
           <PostsScreen key={savedFilterQuery?.id ?? "posts"} db={db} userId={userId} ctx={ctx} filter="unread" feedId={viewFeedId} autoReadMs={autoRead ? AUTO_READ_MS : 0} initialFilterQuery={savedFilterQuery?.query} layout={readingLayout} contextLabel={breadcrumbs[breadcrumbs.length - 1]} breadcrumbs={breadcrumbs}
