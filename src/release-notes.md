@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.27.6 — 2026-11-28
+
+- Nothing you will notice.
+
 ## 0.27.5 — 2026-11-28
 
 - Nothing you will notice.
