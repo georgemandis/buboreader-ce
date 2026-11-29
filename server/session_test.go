@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -75,6 +76,41 @@ func TestTerminalSize(t *testing.T) {
 	for _, s := range [][2]int{{0, 0}, {0, 40}, {120, 0}} {
 		if w, h := terminalSize(s[0], s[1]); w != 80 || h != 24 {
 			t.Errorf("terminalSize(%d, %d) = %dx%d, want 80x24", s[0], s[1], w, h)
+		}
+	}
+}
+
+// refusedSession records what a refusal wrote and how it ended the session.
+type refusedSession struct {
+	out    strings.Builder
+	exited []int
+}
+
+func (r *refusedSession) Write(p []byte) (int, error) { return r.out.Write(p) }
+func (r *refusedSession) Exit(code int) error         { r.exited = append(r.exited, code); return nil }
+
+func TestRefuseIsSilentForATabPress(t *testing.T) {
+	// A full or draining server, or a session without a key: a Tab press gets
+	// no line at all (it would become a completion candidate) and exits 0.
+	r := &refusedSession{}
+	refuse(r, []string{"__complete", "posts", "--feed", "="}, "Bubo is full right now. Please try again in a few minutes.")
+	if r.out.String() != "" {
+		t.Errorf("a Tab press was answered with %q", r.out.String())
+	}
+	if len(r.exited) != 1 || r.exited[0] != 0 {
+		t.Errorf("a Tab press exited with %v, want [0]", r.exited)
+	}
+}
+
+func TestRefuseAnswersEverythingElseAsBefore(t *testing.T) {
+	for _, args := range [][]string{{"posts"}, {}, {"--db", "__complete"}} {
+		r := &refusedSession{}
+		refuse(r, args, "Bubo is full right now. Please try again in a few minutes.")
+		if r.out.String() != "Bubo is full right now. Please try again in a few minutes.\n" {
+			t.Errorf("refuse(%v) wrote %q", args, r.out.String())
+		}
+		if len(r.exited) != 0 {
+			t.Errorf("refuse(%v) exited %v; the session used to end on its own", args, r.exited)
 		}
 	}
 }

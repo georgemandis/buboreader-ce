@@ -326,7 +326,7 @@ export function getUserPosts(
 export interface ExportOpts {
   today?: boolean;
   since?: string;   // YYYY-MM-DD
-  feed?: string;    // case-insensitive substring of feed title
+  feed?: string;    // case-insensitive substring of feed title, or a feed's full address (contains ://) for an exact match
   starred?: boolean;
   unread?: boolean;
   post?: number;    // exact feed_items.id — overrides all other filters
@@ -347,8 +347,9 @@ export function getPostsForExport(db: Database, userId: string, opts: ExportOpts
       conditions.push("date(fi.pub_date) = date('now')");
     }
     if (opts.feed) {
-      conditions.push("LOWER(f.title) LIKE '%' || LOWER(?) || '%'");
-      params.push(opts.feed);
+      const feed = opts.feed.trim();
+      if (feed.includes("://")) { conditions.push("f.url = ?"); params.push(feed); }
+      else { conditions.push("LOWER(f.title) LIKE '%' || LOWER(?) || '%'"); params.push(opts.feed); }
     }
     if (opts.starred) conditions.push("uis.starred = 1");
     if (opts.unread) conditions.push("(uis.read IS NULL OR uis.read = 0)");

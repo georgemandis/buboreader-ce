@@ -85,3 +85,16 @@ func TestSummaryLine(t *testing.T) {
 		t.Fatalf("summary %q", got)
 	}
 }
+
+func TestCompletionsAreCountedApart(t *testing.T) {
+	m := newMetrics()
+	m.completion()
+	m.completion()
+	if s := m.snapshot(); s.completions != 2 || len(s.cli) != 0 {
+		t.Fatalf("completions %d, cli %v", s.completions, s.cli)
+	}
+	out := m.render(func() int64 { return 0 })
+	if !strings.Contains(out, "bubo_completions_total 2\n") || strings.Contains(out, `command="__complete"`) {
+		t.Fatalf("exposition:\n%s", out)
+	}
+}

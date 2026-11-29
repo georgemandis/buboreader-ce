@@ -29,7 +29,7 @@ non-zero exit status; success is exit status 0.
 
 ## Reading
 
-  ${REMOTE} posts [--all | --starred] [--feed <name>] [--limit N]   [json]
+  ${REMOTE} posts [--all | --starred] [--feed <address or name>] [--limit N]   [json]
       Unread posts, newest first (20 unless --limit, at most 200). Each has
       an id in [brackets], eight characters such as k3fmx2ab: that id is
       what read, mark and star take. Ids are opaque and belong to this
@@ -66,6 +66,9 @@ non-zero exit status; success is exit status 0.
   ${REMOTE} remove <url>
       Unsubscribe.
 
+  ${REMOTE} update
+      Fetch every feed now, instead of waiting for the schedule.
+
   ${REMOTE} import < subscriptions.opml
   ${REMOTE} import <url-of-an-opml-file>
       Bring in many feeds at once; they are fetched as part of the import.
@@ -78,7 +81,10 @@ non-zero exit status; success is exit status 0.
   ${REMOTE} html --today
   ${REMOTE} epub --today
       Today's posts as one HTML page or an EPUB, on stdout. Also --since
-      <date>, --feed <name>, --starred.
+      <date>, --feed <address or name>, --starred. --feed takes part of a
+      feed's title, or the feed's full address for an exact match.
+      To send an EPUB to a Crosspoint e-reader, pipe it to \`bubo crosspoint\`
+      on your own machine.
 
 ## A way to work
 

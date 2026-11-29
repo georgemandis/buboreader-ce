@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import * as q from "../db/queries";
 import type { SessionContext } from "./context";
+import type { Command, ValueLookup } from "../commands/registry";
 
 // Bubo Reader CE adds no commands. Every key the server lets in is a reader.
 
@@ -12,6 +13,10 @@ export async function beforeCommand(db: Database, userId: string, _args: string[
   q.ensureUser(db, userId);
   return undefined;
 }
+
+export function editionCommands(): Command[] { return []; }
+
+export function editionValueLookups(): Record<string, ValueLookup> { return {}; }
 
 export function extraCommandNames(_ctx: SessionContext): string[] { return []; }
 

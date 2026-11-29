@@ -198,12 +198,13 @@ func main() {
 func tuiMiddleware() wish.Middleware {
 	return func(next ssh.Handler) ssh.Handler {
 		return func(s ssh.Session) {
+			cmdArgs := s.Command()
 			connMu.Lock()
 			if connCount >= maxConnections {
 				connMu.Unlock()
 				stats.sessionRefused()
 				log.Warn("session refused at the cap", "cap", maxConnections)
-				wish.Println(s, "Bubo is full right now. Please try again in a few minutes.")
+				refuse(s, cmdArgs, "Bubo is full right now. Please try again in a few minutes.")
 				return
 			}
 			connCount++
@@ -215,13 +216,12 @@ func tuiMiddleware() wish.Middleware {
 			}()
 
 			if s.PublicKey() == nil {
-				wish.Println(s, "A public key is required. Connect with: ssh -i ~/.ssh/id_ed25519 <this server>")
+				refuse(s, cmdArgs, "A public key is required. Connect with: ssh -i ~/.ssh/id_ed25519 <this server>")
 				return
 			}
 
 			userKey := gossh.FingerprintSHA256(s.PublicKey())
 			userId := sanitizeFingerprint(userKey)
-			cmdArgs := s.Command()
 			if len(cmdArgs) > 0 {
 				handleCliMode(s, userId, cmdArgs)
 				return
@@ -237,8 +237,35 @@ func tuiMiddleware() wish.Middleware {
 	}
 }
 
+// completeCommand is what a shell's Tab completion runs over SSH.
+const completeCommand = "__complete"
+
+// isCompletion is whether the command is a Tab press. A leading flag is never a command.
+func isCompletion(cmdArgs []string) bool {
+	return len(cmdArgs) > 0 && cmdArgs[0] == completeCommand
+}
+
+// refusalSession is the part of a session a refusal touches.
+type refusalSession interface {
+	io.Writer
+	Exit(code int) error
+}
+
+// refuse turns a session away before its command runs. A Tab press gets
+// nothing at all, on stdout or stderr, and exits 0: any line would become a
+// completion candidate. Every other session gets line, as it always has.
+func refuse(s refusalSession, cmdArgs []string, line string) {
+	if isCompletion(cmdArgs) {
+		s.Exit(0)
+		return
+	}
+	fmt.Fprintln(s, line)
+}
+
 func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
-	if len(cmdArgs) > 0 {
+	if isCompletion(cmdArgs) {
+		stats.completion()
+	} else if len(cmdArgs) > 0 {
 		stats.cliCommand(cmdArgs[0])
 	} else {
 		stats.cliCommand("")

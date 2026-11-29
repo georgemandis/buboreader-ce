@@ -183,6 +183,13 @@ describe("getPostsForExport", () => {
     expect(posts.map(p => p.title)).toEqual(["Today DF"]);
   });
 
+  it("--feed with an address matches that feed exactly", () => {
+    const db = seedExportDb();
+    expect(getPostsForExport(db, "u1", { feed: "https://df.net/rss" }).map(p => p.title)).toEqual(["Today DF"]);
+    expect(getPostsForExport(db, "u1", { feed: " https://blog.com/rss " }).map(p => p.title)).toEqual(["Today Blog"]);
+    expect(getPostsForExport(db, "u1", { feed: "https://nope.example/rss" })).toEqual([]);
+  });
+
   it("--starred ignores the today default", () => {
     const db = seedExportDb();
     setStarred(db, "u1", 1, true);

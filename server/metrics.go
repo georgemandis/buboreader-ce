@@ -69,6 +69,7 @@ type metricsSnapshot struct {
 	sessionSeconds    float64
 	sessionCount      int64
 	cli               map[string]int64
+	completions       int64
 	refused           int64
 	drains            int64
 	startedAt         time.Time
@@ -84,6 +85,7 @@ type metrics struct {
 	sessionSeconds float64
 	sessionCount   int64
 	cli            map[string]int64
+	completions    int64
 	refused        int64
 	drains         int64
 	startedAt      time.Time
@@ -121,6 +123,9 @@ func (m *metrics) sessionEnded(d time.Duration) {
 
 func (m *metrics) sessionRefused() { m.mu.Lock(); m.refused++; m.mu.Unlock() }
 
+// completion counts a Tab press on its own: __complete never enters the per-command counts.
+func (m *metrics) completion() { m.mu.Lock(); m.completions++; m.mu.Unlock() }
+
 func (m *metrics) cliCommand(name string) {
 	if name == "" {
 		name = "(none)"
@@ -129,7 +134,6 @@ func (m *metrics) cliCommand(name string) {
 	m.cli[name]++
 	m.mu.Unlock()
 }
-
 
 func (m *metrics) drainStarted() { m.mu.Lock(); m.drains++; m.mu.Unlock() }
 
@@ -152,7 +156,7 @@ func (m *metrics) snapshot() metricsSnapshot {
 	sort.Ints(children)
 	return metricsSnapshot{
 		active: m.activeSessions, peak: m.peakSessions, cap: m.cap, sessionsTotal: m.sessionsTotal,
-		sessionSeconds: m.sessionSeconds, sessionCount: m.sessionCount, cli: cli,
+		sessionSeconds: m.sessionSeconds, sessionCount: m.sessionCount, cli: cli, completions: m.completions,
 		refused: m.refused, drains: m.drains, startedAt: m.startedAt, children: children,
 	}
 }
@@ -209,6 +213,7 @@ func (m *metrics) render(rss func() int64) string {
 	for _, k := range names {
 		fmt.Fprintf(&b, "bubo_cli_commands_total{command=\"%s\"} %d\n", escapeLabel(k), s.cli[k])
 	}
+	counter("bubo_completions_total", "Shell Tab presses answered (__complete), apart from the CLI commands.", s.completions)
 	counter("bubo_drains_total", "Drains started (deploys that warned live sessions).", s.drains)
 	gauge("bubo_children_rss_bytes", "Resident memory of the running TUI processes.", rss())
 	gauge("bubo_uptime_seconds", "Seconds since the server started.", int64(time.Since(s.startedAt).Seconds()))

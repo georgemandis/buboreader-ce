@@ -5,6 +5,12 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.28.0 — 2026-11-29
+
+- Tab completion for your shell: `ssh bubo completions` prints a one-line install for zsh, fish and bash. Tab offers commands, flags, and your own feeds and posts.
+- `help` lists the commands; `help <command>` prints one command's usage.
+- `--feed` takes a feed's full address as well as part of its title.
+
 ## 0.27.6 — 2026-11-28
 
 - Nothing you will notice.

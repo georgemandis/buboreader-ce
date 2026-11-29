@@ -14,7 +14,11 @@ import { basename } from "path";
 import { fetchableForUser } from "./feeds/schedule";
 import { LOCAL_CONTEXT, EDITION_BOOLEAN_FLAGS, EDITION_VALUE_FLAGS, type SessionContext, type EditionFlags } from "./edition/context";
 import { feedRoom, limitsFor, LIMIT_MESSAGES } from "./edition/limits";
-import { beforeCommand, runExtraCommand, extraCommandNames, afterUpdate, type Denied, type CommandContext } from "./edition/commands";
+import { beforeCommand, runExtraCommand, afterUpdate, type Denied, type CommandContext } from "./edition/commands";
+import { commandTree } from "./commands/registry";
+import { complete } from "./commands/complete";
+import { cmdHelp } from "./commands/help";
+import { cmdCompletions } from "./commands/completions";
 import { buildHtml } from "./epub/html";
 import { remoteCommand } from "./edition/identity";
 import { isLocalFeed } from "./imports/stars-place";
@@ -63,7 +67,12 @@ export type CliContext = CommandContext & { /** Test seam: how `import` fetches 
 export async function runCli(db: Database, userId: string, args: string[], stdin?: string, stdinBytes?: Uint8Array, ctx: CliContext = LOCAL_CONTEXT): Promise<string | Uint8Array | Denied> {
   // Who may run a command at all, and anything that must happen first, is the edition's (edition/commands.ts).
   const early = await beforeCommand(db, userId, args, ctx, stdin);
-  if (early !== undefined) return early;
+  if (early !== undefined) return args[0] === "__complete" ? "" : early;
+
+  // Hidden: the shell completions ask here for what only the server knows. Candidates only, never a refusal or an error.
+  if (args[0] === "__complete") {
+    try { return complete(db, userId, ctx, args.slice(1)); } catch { return ""; }
+  }
 
   const command = args[0];
   const rest = args.slice(1);
@@ -81,6 +90,8 @@ export async function runCli(db: Database, userId: string, args: string[], stdin
     case "mark": return cmdMark(db, userId, rest);
     case "star": return cmdStar(db, userId, rest);
     case "agents": return agentGuide(db, userId, ctx);
+    case "help": return cmdHelp(ctx, rest);
+    case "completions": return cmdCompletions(ctx, rest);
     case "update":
       if (!limitsFor(db, userId, ctx).updateNow) return { denied: LIMIT_MESSAGES.updateNow };
       return await cmdUpdate(db, userId, ctx);
@@ -105,7 +116,7 @@ export async function runCli(db: Database, userId: string, args: string[], stdin
   }
   const extra = await runExtraCommand(db, userId, command ?? "", rest, ctx, stdin);
   if (extra !== undefined) return extra;
-  return `Unknown command: ${command}\nAvailable: add, remove, list, update, import, export, epub, html, crosspoint, search, posts, read, mark, star, stats, whatsnew, agents${extraCommandNames(ctx).map(n => `, ${n}`).join("")}`;
+  return `Unknown command: ${command}\nAvailable: ${commandTree(ctx).map(c => c.name).join(", ")}`;
 }
 
 async function cmdAdd(db: Database, userId: string, args: string[], ctx: SessionContext): Promise<string> {

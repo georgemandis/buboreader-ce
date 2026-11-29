@@ -9,6 +9,7 @@ import { runCli, isDenied } from "../cli";
 import { clearPostCache } from "../render/post-cache";
 import { agentGuide } from "./guide";
 import { LOCAL_CONTEXT } from "../edition/context";
+import { commandTree } from "../commands/registry";
 import { remoteCommand } from "../edition/identity";
 import { encodePostId } from "./ids";
 
@@ -52,6 +53,17 @@ test("posts takes --all, --starred, --feed and --limit, and says when there is m
   expect(limited.split("\n")[0]).toBe("3 unread posts. Showing the newest 1; --limit N shows more (up to 200).");
   expect(limited).not.toContain("Middle from DF");
   expect(await run("posts", "--feed", "nothing-like-this")).toBe("0 unread posts.");
+});
+
+test("posts --feed with an address matches that feed exactly, a word still matches titles", async () => {
+  const g = q.addFeed(db, "u", "https://example.com/daring.xml", "Daring Greatly", null);
+  q.upsertFeedItems(db, g, [{ guid: "g1", title: "Brave", link: "https://x.example/g1", content: "<p>x</p>", summary: "", pubDate: new Date(Date.UTC(2026, 10, 20)).toISOString(), author: "Ann", imageUrl: null }]);
+  const feeds = async (...a: string[]) => JSON.parse(await run("posts", "--all", "--json", ...a)).posts.map((p: any) => p.feed);
+  expect(await feeds("--feed", "https://df.example/feed")).toEqual(["Daring Fireball", "Daring Fireball"]);
+  expect(await feeds("--feed", " https://example.com/daring.xml ")).toEqual(["Daring Greatly"]);
+  expect(JSON.parse(await run("posts", "--all", "--json", "--feed", "daring")).total).toBe(3);
+  expect(JSON.parse(await run("posts", "--all", "--json", "--feed", "https://nope.example/feed")).total).toBe(0);
+  expect(JSON.parse(await run("posts", "--all", "--json", "--feed", "https://private.example/feed")).total).toBe(0);
 });
 
 test("posts --json is the same list as data", async () => {
@@ -118,6 +130,8 @@ test("agents prints a guide to the service: what it is, every command, the forma
     expect(String(typeof answer === "string" ? answer : JSON.stringify(answer)), cmd).not.toMatch(/Unknown command/);
   }
   expect(agentGuide(db, "u", LOCAL_CONTEXT)).toContain("self-hosted");
+  // The guide names every command, except the two that are for people at a terminal.
+  for (const c of commandTree(LOCAL_CONTEXT)) if (c.name !== "help" && c.name !== "completions") expect(guide, c.name).toContain(c.name);
   expect(await run("nonsense")).toContain("agents");                                  // discoverable from the unknown-command line
 });
 

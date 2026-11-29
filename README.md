@@ -164,6 +164,34 @@ ssh bubo epub --today > today.epub
 ssh bubo html --starred > starred.html
 ```
 
+### Tab completion
+
+Press Tab after `ssh bubo ` and your shell offers Bubo's commands, their flags, and your own feeds and posts. Tab inserts the exact handle (a feed's address, a post's id) and shows the name beside it. Run the line for your shell once, then open a new terminal:
+
+```bash
+# fish
+ssh bubo completions fish > ~/.config/fish/conf.d/bubo.fish
+# zsh
+ssh bubo completions zsh > ~/.bubo-completion.zsh && echo 'source ~/.bubo-completion.zsh' >> ~/.zshrc
+# bash
+ssh bubo completions bash > ~/.bubo-completion.bash && echo 'source ~/.bubo-completion.bash' >> ~/.bashrc
+```
+
+When Bubo's commands change, the script says so in a new terminal and prints the line that refreshes it: the part that writes the file, before any `&&`, such as `ssh bubo completions zsh > ~/.bubo-completion.zsh`. Run only that part; the whole install line again would add a second `source` line to your `.zshrc` or `.bashrc`.
+
+If you reach the server through a different alias in `~/.ssh/config`, add `--as <alias>`: `ssh bubo completions fish --as myalias`.
+If the connect line has a port (`-p`) and your `~/.ssh/config` sets that port for the host, add the host itself with `--as <host>` so Tab recognizes it without `-p`.
+
+Each Tab asks the server, so it is faster with a shared connection. Add this for the host in `~/.ssh/config`:
+
+```
+Host bubo
+  ControlMaster auto
+  ControlPersist 10m
+```
+
+Two limits. In bash, typing part of a feed's title before Tab does not find it; Tab on an empty value lists every feed. In fish, fish's own ssh suggestions appear after Bubo's. `ssh bubo help [command]` prints a command's usage. `--feed` takes part of a title, or the feed's full address for an exact match.
+
 ## Reading
 
 The same reference is inside the reader: press `?` on Home or in Settings.

@@ -23,12 +23,15 @@ const flagValue = (args: string[], name: string) => { const i = args.indexOf(nam
 /** A post as data. `id` is the account's opaque token for it (agent/ids.ts), never the database row id. */
 export const postJson = (db: Database, userId: string, p: PostWithState) => ({ id: encodePostId(db, userId, p.id), title: p.title, feed: p.feedTitle, category: p.category || "uncategorized", published: iso(p.pubDate), link: p.link, read: !!p.read, starred: !!p.starred });
 
-/** `posts [--all|--starred] [--feed <name>] [--limit N] [--json]`: unread posts by default, newest first. */
+/** `posts [--all|--starred] [--feed <address or name>] [--limit N] [--json]`: unread posts by default, newest first. */
 export function cmdPosts(db: Database, userId: string, args: string[]): string {
   const filter = args.includes("--starred") ? "starred" : args.includes("--all") ? "all" : "unread";
-  const feed = flagValue(args, "--feed")?.toLowerCase();
-  let posts = q.getUserPostList(db, userId, { filter });
-  if (feed) posts = posts.filter(p => (p.feedTitle ?? "").toLowerCase().includes(feed));
+  const raw = flagValue(args, "--feed");
+  const feed = raw?.toLowerCase();
+  const address = raw?.trim().includes("://") ? raw.trim() : null;
+  const feedId = address ? q.getUserSubscriptions(db, userId).find(s => s.url === address)?.feedId : undefined;
+  let posts = address && feedId === undefined ? [] : q.getUserPostList(db, userId, { filter, feedId });
+  if (feed && !address) posts = posts.filter(p => (p.feedTitle ?? "").toLowerCase().includes(feed));
   const limit = Math.max(1, Math.min(MAX_LIMIT, parseInt(flagValue(args, "--limit") ?? "", 10) || DEFAULT_LIMIT));
   const shown = posts.slice(0, limit);
   if (args.includes("--json")) return JSON.stringify({ total: posts.length, shown: shown.length, posts: shown.map(p => postJson(db, userId, p)) }, null, 2);
