@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { opsFor } from "../db/ops";
 import { kindLabel } from "./failure-kind";
+import { maskCredentials } from "./authenticated";
 
 // The fetch-health report: what is dead, what is being rate-limited, what
 // changed, and how the runs went. One structure, read by the admin command
@@ -41,11 +42,11 @@ export function fetchReport(db: Database, now: Date = new Date(), days = 7): Fet
   const ops = opsFor(db);
   const until = now.toISOString();
   const since = new Date(now.getTime() - days * D).toISOString();
-  const feedRows = db.query(`
-    SELECT f.id, COALESCE(NULLIF(f.title, ''), f.url) AS title, f.url, COALESCE(f.host, '') AS host, f.fetch_state, f.state_since, f.last_error_kind, f.last_error, f.backoff_until,
+  const feedRows = (db.query(`
+    SELECT f.id, NULLIF(f.title, '') AS title, f.url, COALESCE(f.host, '') AS host, f.fetch_state, f.state_since, f.last_error_kind, f.last_error, f.backoff_until,
            (SELECT COUNT(*) FROM subscriptions s WHERE s.feed_id = f.id) AS subscribers
     FROM feeds f
-  `).all() as FeedInfo[];
+  `).all() as FeedInfo[]).map(f => ({ ...f, title: f.title || maskCredentials(f.url) }));   // an untitled feed goes by its address, never with its credentials
   const byId = new Map(feedRows.map(f => [f.id, f]));
   const info = (f: FeedInfo): ReportFeed => ({ feedId: f.id, title: f.title, url: f.url, host: f.host, since: f.state_since, kind: f.last_error_kind, message: f.last_error, subscribers: f.subscribers });
   const sortBySince = (a: ReportFeed, b: ReportFeed) => (a.since ?? "").localeCompare(b.since ?? "") || a.title.localeCompare(b.title);

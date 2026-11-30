@@ -16,6 +16,15 @@ beforeEach(() => { db = openDatabase(":memory:"); q.ensureUser(db, "u"); q.ensur
 afterEach(() => closeDatabase(db));
 
 
+test("an untitled feed goes by its address in the report, never with the address's credentials", () => {
+  const { dead } = seedWeek(db);
+  db.run("UPDATE feeds SET title = '', url = 'https://me:hunter2@dead.example/f' WHERE id = ?", [dead]);
+  const r = fetchReport(db, NOW, 7);
+  expect(r.disabled.map(f => f.title)).toEqual(["https://***@dead.example/f"]);
+  expect(renderReport(r)).toContain("https://***@dead.example/f");
+  expect(renderReport(r)).not.toContain("hunter2");
+});
+
 test("sections reflect state and the window; empty sections are omitted", () => {
   seedWeek(db);
   const r = fetchReport(db, NOW, 7);

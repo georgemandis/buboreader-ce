@@ -5,6 +5,15 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.29.0 — 2026-11-30
+
+- Tab completion installs in one line: `ssh bubo completions install | sh`. Add `--as <alias>` if you connect through a host alias.
+- In fish 3.6 or later, only Bubo's suggestions appear after the Bubo host.
+- A mistyped command, an unknown flag or a stray extra word is now refused: you get the reason and the command's usage, and the exit status is 1. A script that leaned on the old behavior may need a look.
+- `epub --post` and `html --post` take the post id that Bubo prints.
+- Over SSH, `crosspoint` takes the EPUB on stdin (`cat book.epub | ssh bubo crosspoint`). A file named on the command line is read only when `bubo crosspoint` runs on your own machine.
+- If other people connect to your server, this update is recommended.
+
 ## 0.28.1 — 2026-11-29
 
 - Tab completion answers faster. To get all of it, run `ssh bubo completions` again and repeat its install line: the connection then stays open for a minute after a Tab, so the next one is quicker.

@@ -44,7 +44,7 @@ test("--version answers the digest of this key's commands, the one its scripts b
   const digest = run("--version");
   expect(digest).toMatch(/^[0-9a-f]{12}$/);
   expect(digest).toBe(commandDigest(scriptData(commandTree(LOCAL_CONTEXT))));
-  for (const shell of ["bash", "zsh", "fish"]) expect(cmdCompletions(LOCAL_CONTEXT, [shell], "ssh -p 2222 bubo.example.com") as string).toContain(`'${digest}'`);
+  for (const shell of ["bash", "zsh", "fish"]) expect(cmdCompletions(LOCAL_CONTEXT, { shell }, "ssh -p 2222 bubo.example.com") as string).toContain(`'${digest}'`);
 });
 test("a hostile title cannot break the protocol", () => {
   q.addFeed(db, "u", "https://h.example/rss", "A\tB\nC `id` $(id)\x1b[31m", null);

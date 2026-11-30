@@ -154,6 +154,8 @@ ssh bubo export > feeds.opml
 cat feeds.opml | ssh bubo import
 ```
 
+Over SSH a flag value with a space arrives as separate words, so quote it twice, `ssh bubo posts --feed '"Daring Fireball"'`, or use the feed's address.
+
 Bubo doesn't support password-protected feeds yet: a feed address with a username or password in it is not added, and an import carries on without it.
 
 ### Digests
@@ -167,7 +169,15 @@ ssh bubo html --starred > starred.html
 
 ### Tab completion
 
-Press Tab after `ssh bubo ` and your shell offers Bubo's commands, their flags, and your own feeds and posts. Tab inserts the exact handle (a feed's address, a post's id) and shows the name beside it. Run the line for your shell once, then open a new terminal:
+Press Tab after `ssh bubo ` and your shell offers Bubo's commands, their flags, and your own feeds and posts. Tab inserts the exact handle (a feed's address, a post's id) and shows the name beside it. Install it with one line, then open a new terminal:
+
+```bash
+ssh bubo completions install | sh
+```
+
+It picks zsh, fish or bash from `$SHELL`; name one to choose it yourself: `ssh bubo completions install zsh`. It writes the script to the same file as the lines below and, for zsh and bash, adds the `source` line to `~/.zshrc` or `~/.bashrc` once. If the connection drops partway, it writes nothing.
+
+Or by hand, the line for your shell:
 
 ```bash
 # fish
@@ -178,14 +188,14 @@ ssh bubo completions zsh > ~/.bubo-completion.zsh && echo 'source ~/.bubo-comple
 ssh bubo completions bash > ~/.bubo-completion.bash && echo 'source ~/.bubo-completion.bash' >> ~/.bashrc
 ```
 
-When Bubo's commands change, the script says so in a new terminal and prints the line that refreshes it: the part that writes the file, before any `&&`, such as `ssh bubo completions zsh > ~/.bubo-completion.zsh`. Run only that part; the whole install line again would add a second `source` line to your `.zshrc` or `.bashrc`.
+When Bubo's commands change, the script says so in a new terminal and prints the line that refreshes it, such as `ssh bubo completions install zsh | sh`. Running the installer again is always safe.
 
-If you reach the server through a different alias in `~/.ssh/config`, add `--as <alias>`: `ssh bubo completions fish --as myalias`.
+If you reach the server through a different alias in `~/.ssh/config`, add `--as <alias>`: `ssh bubo completions install --as myalias | sh`.
 If the connect line has a port (`-p`) and your `~/.ssh/config` sets that port for the host, add the host itself with `--as <host>` so Tab recognizes it without `-p`.
 
 When Tab asks the server, the script keeps that connection open for a minute (a socket in `~/.ssh/` named `bubo-…`, one per host and set of options; only when `~/.ssh` exists), so the next Tab does not connect again. Nothing to set up.
 
-Two limits. In bash, typing part of a feed's title before Tab does not find it; Tab on an empty value lists every feed. In fish, fish's own ssh suggestions appear after Bubo's. `ssh bubo help [command]` prints a command's usage. `--feed` takes part of a title, or the feed's full address for an exact match.
+Two limits. In bash, typing part of a feed's title before Tab does not find it; Tab on an empty value lists every feed. In fish before 3.6, fish's own ssh suggestions appear alongside Bubo's. `ssh bubo help [command]` prints a command's usage. `--feed` takes part of a title, or the feed's full address for an exact match.
 
 ## Reading
 

@@ -46,6 +46,16 @@ export function nextScheduledRefresh(db: Database, userId: string, _ctx: Session
   return new Date(Math.max(new Date(row.earliest).getTime() + REFRESH_MINUTES * 60_000, now.getTime()));
 }
 
+/**
+ * What a command may do with the machine it runs on. A file named on the
+ * command line is read only when the command was typed on that machine (over
+ * SSH the path would be the server's). A reader's own server may send to a
+ * device on its network.
+ */
+export function fromHere(ctx: SessionContext): { readsFiles: boolean; sendsToDevices: boolean } {
+  return { readsFiles: ctx.ownMachine === true, sendsToDevices: true };
+}
+
 // Never shown: nothing here is ever at a limit. Kept so shared code reads the same in every edition.
 export const LIMIT_MESSAGES = { feeds: "", saved: "", exports: "", updateNow: "", searchTitles: "" };
 

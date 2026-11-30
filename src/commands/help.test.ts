@@ -20,6 +20,8 @@ test("usage lines: optional, repeatable, and a command that only has subcommands
   expect(usageLine(["help"], findCommand(commandTree(LOCAL_CONTEXT), ["help"])!)).toBe("Usage: help [command…]");
   expect(usageLine(["import"], findCommand(commandTree(LOCAL_CONTEXT), ["import"])!)).toBe("Usage: import [url]");
   expect(usageLine(["group"], { name: "group", summary: "s", subcommands: [{ name: "one", summary: "s" }] })).toBe("Usage: group <command>");
+  // A command that also runs on its own: the subcommand is optional.
+  expect(usageLine(["group"], { name: "group", summary: "s", run: () => "", subcommands: [{ name: "one", summary: "s" }] })).toBe("Usage: group [command]");
 });
 test("help for a command you cannot see is the same as one that does not exist", () => {
   expect(cmdHelp(LOCAL_CONTEXT, ["keys"])).toEqual({ denied: "No such command: keys" });

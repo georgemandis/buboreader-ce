@@ -33,32 +33,73 @@ test("scriptData: a repeating argument says so, and a plain flag has no values",
   expect(lines).toContain("posts\tf\t--json\t\tas JSON");
 });
 
-test("no shell: install lines for all three, using the connect line", () => {
-  const out = cmdCompletions(LOCAL_CONTEXT, [], CONNECT) as string;
+test("no shell: the one-line installer first, then install lines for all three, using the connect line", () => {
+  const out = cmdCompletions(LOCAL_CONTEXT, {}, CONNECT) as string;
+  expect(out.indexOf(`${CONNECT} completions install | sh`)).toBeLessThan(out.indexOf("completions fish >"));
   expect(out).toContain(`${CONNECT} completions fish > ~/.config/fish/conf.d/bubo.fish`);
   expect(out).toContain(`${CONNECT} completions zsh > ~/.bubo-completion.zsh`);
   expect(out).toContain(`${CONNECT} completions bash > ~/.bubo-completion.bash`);
 });
 
 test("an unknown shell is refused", () => {
-  expect(cmdCompletions(LOCAL_CONTEXT, ["tcsh"], CONNECT)).toEqual({ denied: "Unknown shell: tcsh. Shells: zsh, fish, bash" });
-  expect(cmdCompletions(LOCAL_CONTEXT, ["constructor"], CONNECT)).toEqual({ denied: "Unknown shell: constructor. Shells: zsh, fish, bash" });
+  expect(cmdCompletions(LOCAL_CONTEXT, { shell: "tcsh" }, CONNECT)).toEqual({ denied: "Unknown shell: tcsh. Shells: zsh, fish, bash" });
+  expect(cmdCompletions(LOCAL_CONTEXT, { shell: "constructor" }, CONNECT)).toEqual({ denied: "Unknown shell: constructor. Shells: zsh, fish, bash" });
 });
 
-test("--as without a name, or a second shell, gets the usage line", () => {
-  expect(cmdCompletions(LOCAL_CONTEXT, ["fish", "--as"], CONNECT)).toEqual({ denied: "Usage: completions [shell] [--as <alias>]" });
-  expect(cmdCompletions(LOCAL_CONTEXT, ["fish", "zsh"], CONNECT)).toEqual({ denied: "Usage: completions [shell] [--as <alias>]" });
+test("words that do not fit get the usage line of the command reached", async () => {
+  const db = openDatabase(":memory:");
+  expect(await runCli(db, "u", ["completions", "fish", "--as"])).toEqual({ denied: "--as needs a value\nUsage: completions [shell] [--as <alias>]" });
+  expect(await runCli(db, "u", ["completions", "fish", "zsh"])).toEqual({ denied: "Unexpected: zsh\nUsage: completions [shell] [--as <alias>]" });
+  expect(await runCli(db, "u", ["completions", "install", "fish", "zsh"])).toEqual({ denied: "Unexpected: zsh\nUsage: completions install [shell] [--as <alias>]" });
+  expect(await runCli(db, "u", ["completions", "fish", "install"])).toEqual({ denied: "Unexpected: install\nUsage: completions [shell] [--as <alias>]" });
+  expect(await runCli(db, "u", ["completions", "--bogus"])).toEqual({ denied: "Unknown flag: --bogus\nUsage: completions [shell] [--as <alias>]" });
+});
+
+test("through the command line: --as in any position, repeated, in order; install names its shell", async () => {
+  const db = openDatabase(":memory:");
+  const s = await runCli(db, "u", ["completions", "--as", "reader", "fish", "--as=r2"]) as string;
+  expect(s).toMatch(/^set -g __bubo_hosts '[^']+' 'reader' 'r2'$/m);
+  expect(await runCli(db, "u", ["completions", "install", "fish", "--as", "reader"])).toBe(cmdCompletions(LOCAL_CONTEXT, { shell: "fish", install: true, aliases: ["reader"] }) as string);
+  expect(await runCli(db, "u", ["completions"])).toBe(cmdCompletions(LOCAL_CONTEXT, {}) as string);
+});
+
+test("--as takes a host alias and nothing else, for a script and for the installer", async () => {
+  const db = openDatabase(":memory:");
+  for (const bad of ["x\ntouch INJECTED #", "x'y", "a b", "-oProxyCommand=x", "$(id)", "a;b", "x`y`"]) {
+    expect(await runCli(db, "u", ["completions", "zsh", "--as", bad]), bad).toEqual({ denied: "--as takes a host alias\nUsage: completions [shell] [--as <alias>]" });
+    expect(await runCli(db, "u", ["completions", "install", "zsh", "--as", "ok", "--as", bad]), bad).toEqual({ denied: "--as takes a host alias\nUsage: completions install [shell] [--as <alias>]" });
+    expect(cmdCompletions(LOCAL_CONTEXT, { shell: "fish", aliases: [bad] }, CONNECT)).toEqual({ denied: "--as takes a host alias" });
+  }
+  for (const good of ["reader", "bubo.example.com", "my_host-2", "10.0.0.2", "_x"]) {
+    expect(typeof await runCli(db, "u", ["completions", "install", "zsh", "--as", good]), good).toBe("string");
+  }
+});
+
+test("completions --as x install is the installer, the way Tab reads it", async () => {
+  const db = openDatabase(":memory:");
+  expect(await runCli(db, "u", ["completions", "--as", "reader", "install", "fish"])).toBe(cmdCompletions(LOCAL_CONTEXT, { shell: "fish", install: true, aliases: ["reader"] }) as string);
+  expect(await runCli(db, "u", ["completions", "--as=reader", "install"])).toBe(cmdCompletions(LOCAL_CONTEXT, { install: true, aliases: ["reader"] }) as string);
+});
+
+test("install: an unknown shell is refused; a named one carries only its own script", () => {
+  expect(cmdCompletions(LOCAL_CONTEXT, { shell: "tcsh", install: true }, CONNECT)).toEqual({ denied: "Unknown shell: tcsh. Shells: zsh, fish, bash" });
+  const fish = cmdCompletions(LOCAL_CONTEXT, { shell: "fish", install: true }, CONNECT) as string;
+  expect(fish).toContain(cmdCompletions(LOCAL_CONTEXT, { shell: "fish" }, CONNECT) as string);
+  expect(fish).not.toContain("_bubo_hosts=(");
+  const all = cmdCompletions(LOCAL_CONTEXT, { install: true }, CONNECT) as string;
+  for (const shell of ["zsh", "fish", "bash"]) expect(all).toContain(cmdCompletions(LOCAL_CONTEXT, { shell }, CONNECT) as string);
+  expect(all.trimEnd().split("\n").at(-1)).toBe("_bubo_install");
 });
 
 test("--as adds hosts", () => {
-  const s = cmdCompletions(LOCAL_CONTEXT, ["fish", "--as", "reader", "--as", "r2"], CONNECT) as string;
+  const s = cmdCompletions(LOCAL_CONTEXT, { shell: "fish", aliases: ["reader", "r2"] }, CONNECT) as string;
   expect(s).toContain("set -g __bubo_hosts 'bubo.example.com' 'reader' 'r2'");
-  expect(s).toContain("completions fish --as reader --as r2 > ~/.config/fish/conf.d/bubo.fish");
+  expect(s).toContain("set -g __bubo_refresh 'ssh -p 2222 bubo.example.com completions install fish --as reader --as r2 | sh'");
 });
 
 test("each shell's script carries the data, the port and the version", () => {
   for (const shell of ["zsh", "fish", "bash"]) {
-    const s = cmdCompletions(LOCAL_CONTEXT, [shell], CONNECT) as string;
+    const s = cmdCompletions(LOCAL_CONTEXT, { shell }, CONNECT) as string;
     expect(s).toContain(scriptData(commandTree(LOCAL_CONTEXT)).split("\n")[0]!);
     expect(s).toContain("'2222'");
   }

@@ -57,7 +57,7 @@ test("whatsnew prints the newest releases; --all prints every one", async () => 
   const out = await runCli(db, "u", ["whatsnew"]);
   expect(out).toBe(notesText(5));
   expect(await runCli(db, "u", ["whatsnew", "--all"])).toBe(notesText(Infinity));
-  expect(await runCli(db, "u", ["nonsense"])).toContain("whatsnew");      // listed among the commands
+  expect((await runCli(db, "u", ["nonsense"]) as { denied: string }).denied).toContain("whatsnew");      // listed among the commands
   closeDatabase(db);
 });
 

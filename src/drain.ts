@@ -1,7 +1,7 @@
 // A drain: the server is about to restart for a deploy. The Go server writes
 // `<data dir>/drain.json` and sends SIGUSR1; the TUI counts down in the header,
 // saves the reader's place at the deadline, leaves the alternate screen and
-// prints two lines. SIGUSR2 cancels. See docs/superpowers/specs/2026-11-22-ops-batch-design.md.
+// prints two lines. SIGUSR2 cancels.
 import { readFileSync } from "fs";
 import { join } from "path";
 import { SERVICE, remoteCommand } from "./edition/identity";

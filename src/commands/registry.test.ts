@@ -1,9 +1,7 @@
 import { test, expect } from "bun:test";
-import { join } from "path";
 import { LOCAL_CONTEXT } from "../edition/context";
 import { commandTree, allCommands, findCommand, type Command, type Values } from "./registry";
-import { CORE_COMMANDS } from "./core";
-import { topLevelCaseLabels } from "./registry.test-util";
+import { runnableCommands } from "./runnable";
 
 test("the core tree lists commands in the order the command line names them", () => {
   expect(commandTree(LOCAL_CONTEXT).map(c => c.name).join(", "))
@@ -15,11 +13,32 @@ test("hidden commands are never in the tree", () => {
   expect(allCommands().some(c => c.name === "__complete")).toBe(true);
 });
 
-test("every command the dispatcher knows is in the registry, and the reverse", async () => {
-  const labels = topLevelCaseLabels(await Bun.file(join(import.meta.dir, "../cli.ts")).text(), "runCli");
-  const core = CORE_COMMANDS.filter(c => !c.hidden).map(c => c.name);
-  expect(labels.filter(l => !core.includes(l))).toEqual([]);
-  expect(core.filter(n => !labels.includes(n))).toEqual([]);
+test("every command that runs on its own has a handler", () => {
+  // Hidden ones are answered before dispatch, answeredElsewhere ones by another program, groups by their subcommands.
+  const missing: string[] = [];
+  const walk = (c: Command, path: string) => {
+    if (c.hidden || c.answeredElsewhere) return;
+    if (!c.subcommands?.length && !c.run) missing.push(path);
+    c.subcommands?.forEach(s => walk(s, `${path} ${s.name}`));
+  };
+  runnableCommands().forEach(c => walk(c, c.name));
+  expect(missing).toEqual([]);
+});
+
+test("every handler is attached to a command: none names a path the tree does not have", async () => {
+  const { CORE_HANDLERS } = await import("./core-handlers");
+  const { editionHandlers } = await import("../edition/command-handlers");
+  const paths = new Set<string>();
+  const walk = (c: Command, path: string) => { paths.add(path); c.subcommands?.forEach(s => walk(s, `${path} ${s.name}`)); };
+  allCommands().forEach(c => walk(c, c.name));
+  expect(Object.keys({ ...CORE_HANDLERS, ...editionHandlers() }).filter(p => !paths.has(p))).toEqual([]);
+});
+
+test("the tree a Tab press reads is words only: no command in it carries a handler", () => {
+  const withRun: string[] = [];
+  const walk = (c: Command, path: string) => { if (c.run) withRun.push(path); c.subcommands?.forEach(s => walk(s, `${path} ${s.name}`)); };
+  allCommands().forEach(c => walk(c, c.name));
+  expect(withRun).toEqual([]);
 });
 
 test("no field holds a tab or a newline", () => {

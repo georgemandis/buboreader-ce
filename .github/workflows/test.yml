@@ -19,6 +19,8 @@ jobs:
           bun-version: latest
       # --frozen-lockfile matters: the string-width perf patch is keyed to the
       # locked version and silently no-ops if resolution drifts.
+      # zsh, fish and bash-completion, so the completion scripts are tested with them (those tests skip without them).
+      - run: sudo apt-get update && sudo apt-get install -y zsh fish bash-completion
       - run: bun install --frozen-lockfile
       - run: bun test
       - name: Compiled binary does not bundle development React
@@ -27,6 +29,15 @@ jobs:
           ! strings /tmp/bubo | grep -q "react-reconciler.development.js"
           NODE_ENV=production bun build --compile complete-entry.ts --outfile /tmp/bubo-complete
           test -n "$(/tmp/bubo-complete --db /tmp/complete.db --user-id=u -- __complete --version)"
+      # Every module the Tab-press entry can reach, dynamic imports included, is
+      # bundled into bubo-complete and parsed on every Tab press. Reaching the
+      # commands' handlers would roughly triple it.
+      - name: The Tab-press binary stays small
+        run: |
+          NODE_ENV=production bun build complete-entry.ts --target=bun --outfile /tmp/complete.js
+          modules=$(grep -c '^// ' /tmp/complete.js); bytes=$(wc -c < /tmp/complete.js)
+          echo "complete-entry.ts bundles $modules modules, $bytes bytes"
+          test "$modules" -gt 20 && test "$modules" -lt 150 && test "$bytes" -lt 900000
       - name: The feed worker compiles
         run: cd ../worker && NODE_ENV=production bun build --compile fetch-feeds.ts --outfile /tmp/bubo-worker
 

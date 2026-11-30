@@ -53,6 +53,45 @@ test("posts takes --all, --starred, --feed and --limit, and says when there is m
   expect(limited.split("\n")[0]).toBe("3 unread posts. Showing the newest 1; --limit N shows more (up to 200).");
   expect(limited).not.toContain("Middle from DF");
   expect(await run("posts", "--feed", "nothing-like-this")).toBe("0 unread posts.");
+  expect((await run("posts", "--limit", "lots")).split("\n")[0]).toBe("3 unread posts.");             // not a number: the default
+  expect((await run("posts", "--limit=1")).split("\n")[0]).toBe("3 unread posts. Showing the newest 1; --limit N shows more (up to 200).");
+});
+
+const POSTS_USAGE = "Usage: posts [--all] [--starred] [--feed <address or name>] [--limit <N>] [--json]";
+test("posts refuses a flag with no value and a flag it does not have", async () => {
+  expect(await runCli(db, "u", ["posts", "--limit"])).toEqual({ denied: `--limit needs a value\n${POSTS_USAGE}` });
+  expect(await runCli(db, "u", ["posts", "--feed"])).toEqual({ denied: `--feed needs a value\n${POSTS_USAGE}` });
+  expect(await runCli(db, "u", ["posts", "--unread"])).toEqual({ denied: `Unknown flag: --unread\n${POSTS_USAGE}` });
+  expect(await runCli(db, "u", ["posts", "kottke"])).toEqual({ denied: `Unexpected: kottke\n${POSTS_USAGE}` });
+});
+
+test("search needs a query; words after -- are the query even when they look like flags", async () => {
+  expect(await runCli(db, "u", ["search"])).toEqual({ denied: "Usage: search <query>… [--json]" });
+  expect(await runCli(db, "u", ["search", "--json"])).toEqual({ denied: "Usage: search <query>… [--json]" });
+  expect(await runCli(db, "u", ["search", "kottke", "--weird"])).toEqual({ denied: "Unknown flag: --weird\nUsage: search <query>… [--json]" });
+  const k = (db.query("SELECT id FROM feeds WHERE url = ?").get("https://kottke.org/feed") as { id: number }).id;
+  q.upsertFeedItems(db, k, [{ guid: "w1", title: "The --weird flag, explained", link: "https://x.example/w1", content: "<p>Flags.</p>", summary: "", pubDate: new Date(Date.UTC(2026, 10, 19)).toISOString(), author: "Ann", imageUrl: null }]);
+  expect(await run("search", "weird")).toContain("The --weird flag, explained");
+  // The query reached search as --weird itself: a leading minus is search's "not", so the one post that says weird is the one left out.
+  const notWeird = await run("search", "--", "--weird");
+  expect(notWeird).toContain("Newest from kottke"); expect(notWeird).not.toContain("weird flag");
+  const plain = await runCli(db, "u", ["search", "--", "--json"]);
+  expect(typeof plain).toBe("string"); expect(String(plain)).not.toStartWith("{");          // searched for, not taken as --json
+  expect(await run("search", "Newest", "kottke")).toContain("Newest from kottke");            // many words are one query
+});
+
+test("epub and html --post take the id posts prints, and only for your own posts", async () => {
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const shown = /\[([a-z2-7]{8})\] Middle from DF/.exec(await run("posts"))![1]!;
+  const book = unzipSync(await runCli(db, "u", ["epub", "--post", shown]) as Uint8Array);
+  expect(strFromU8(book["OEBPS/chapter-1.xhtml"]!)).toContain("Middle from DF");
+  expect(book["OEBPS/chapter-2.xhtml"]).toBeUndefined();
+  const page = await runCli(db, "u", ["html", `--post=${shown}`]) as string;
+  expect(page).toContain("Middle from DF"); expect(page).not.toContain("Newest from kottke");
+  const usage = "Usage: epub [--today] [--since <YYYY-MM-DD>] [--feed <address or name>] [--starred] [--unread] [--post <id>]";
+  expect(await runCli(db, "u", ["epub", "--post", "12"])).toEqual({ denied: `--post needs a post id from posts or search\n${usage}` });
+  expect(await runCli(db, "u", ["epub", "--post", String(ids[1])])).toEqual({ denied: `--post needs a post id from posts or search\n${usage}` });
+  expect(await runCli(db, "u", ["html", "--post", tok(4)])).toEqual({ denied: `No post ${tok(4)} in your feeds.` });   // the stranger's post
 });
 
 test("posts --feed with an address matches that feed exactly, a word still matches titles", async () => {
@@ -90,7 +129,8 @@ test("read refuses an id that is not a post in your own feeds, without saying wh
   expect(await run("read", tok(4))).toBe(`No post ${tok(4)} in your feeds.`);
   expect(await run("read", "abcdefgh")).toBe("No post abcdefgh in your feeds.");
   expect(await run("read", String(ids[0]))).toBe(`No post ${ids[0]} in your feeds.`);      // a database row number is not an id here
-  expect(await run("read")).toBe("Usage: read <id> [--mark] [--json]   (ids come from posts and search)");
+  expect(await run("read")).toBe("Usage: read <id> [--mark] [--json]\n(ids come from posts and search)");
+  expect(await run("read", tok(0), tok(1))).toBe(`Unexpected: ${tok(1)}\nUsage: read <id> [--mark] [--json]\n(ids come from posts and search)`);
   expect(await run("read", "abc")).toBe("No post abc in your feeds.");
 });
 
@@ -102,8 +142,9 @@ test("mark and star take one id or many, can be undone, and report ids that are 
   expect(await run("star", tok(0))).toBe("Starred 1.");
   expect((await run("posts", "--starred")).split("\n")[0]).toBe("2 starred posts.");
   expect(await run("star", tok(0), "--off")).toBe("Unstarred 1.");
-  expect(await run("mark")).toBe("Usage: mark <id> [<id> …] [--unread]");
-  expect(await run("star")).toBe("Usage: star <id> [<id> …] [--off]");
+  expect(await run("mark")).toBe("Usage: mark <id>… [--unread]");
+  expect(await run("star")).toBe("Usage: star <id>… [--off]");
+  expect(await run("star", tok(0), "--unread")).toBe("Unknown flag: --unread\nUsage: star <id>… [--off]");
   expect((db.query("SELECT COUNT(*) c FROM user_item_state WHERE user_id = 'u' AND item_id = ?").get(ids[4]) as any).c).toBe(0);   // nothing was written for the stranger's post
 });
 

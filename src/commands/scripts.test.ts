@@ -9,6 +9,7 @@ import { commandTree } from "./registry";
 import { bashScript } from "./scripts/bash";
 import { fishScript } from "./scripts/fish";
 import { zshScript } from "./scripts/zsh";
+import { installScript } from "./scripts/install";
 
 // Each generated script, run in the real shell against a fake `ssh` first on
 // PATH. A shell that is not installed skips its tests.
@@ -49,7 +50,8 @@ for (const tool of ["sh", "sleep", "date", "mkdir", "mv", "cat", "rm", "mktemp"]
 const NO_TIMEOUT = { PATH: `${bin}:${bare}` };
 
 const today = new TextDecoder().decode(Bun.spawnSync(["date", "+%Y-%m-%d"]).stdout).trim();
-const env = (extra: Record<string, string> = {}) => ({ PATH: `${bin}:${process.env.PATH}`, HOME: home, XDG_CACHE_HOME: cache, FAKE_SSH_LOG: log, LC_ALL: "C", ...extra });
+// TERM is set because an interactive fish 3 warns on stderr without one (CI has none).
+const env = (extra: Record<string, string> = {}) => ({ PATH: `${bin}:${process.env.PATH}`, HOME: home, XDG_CACHE_HOME: cache, FAKE_SSH_LOG: log, LC_ALL: "C", TERM: "dumb", ...extra });
 /** The ssh calls the fake has seen, each as its arguments joined by spaces. */
 const calls = () => existsSync(log) ? readFileSync(log, "utf8").split("--end--\n").filter(Boolean).map(c => c.trimEnd().split("\n").join(" ")) : [];
 
@@ -77,7 +79,7 @@ beforeEach(() => {
 
 function scriptFile(shell: string, text?: string): string {
   const path = join(dir, `bubo.${shell}`);
-  writeFileSync(path, text ?? (cmdCompletions(LOCAL_CONTEXT, [shell, "--as", "reader"], CONNECT) as string));
+  writeFileSync(path, text ?? (cmdCompletions(LOCAL_CONTEXT, { shell, aliases: ["reader"] }, CONNECT) as string));
   return path;
 }
 
@@ -203,7 +205,8 @@ for (const bash of BASHES) {
     expect(bashComplete(bash, "ssh -p 2222 bubo.example.com posts --f").replies).toEqual(["--feed"]);
   });
   t("a fixed list", () => {
-    expect(bashComplete(bash, "ssh -p 2222 bubo.example.com completions ").replies).toEqual(["zsh", "fish", "bash"]);
+    expect(bashComplete(bash, "ssh -p 2222 bubo.example.com completions ").replies).toEqual(["install", "zsh", "fish", "bash"]);
+    expect(bashComplete(bash, "ssh -p 2222 bubo.example.com completions install ").replies).toEqual(["zsh", "fish", "bash"]);
   });
   t("a live value asks the server, with the typed options", () => {
     const r = bashComplete(bash, "ssh -i k -p 2222 me@bubo.example.com posts --feed ");
@@ -314,7 +317,7 @@ tab "ssh -p 2222 bubo.example.com po" ssh -p 2222 bubo.example.com po
     Bun.sleepSync(200);
     expect(calls().filter(c => c.endsWith("__complete '--version'"))).toHaveLength(1);
     const shown = run([bash, "--norc", "--noprofile", "-i", "-c", `source ${scriptFile("bash")}`]);
-    expect(shown.err).toContain("Bubo's commands have changed. Refresh completions: ssh -p 2222 bubo.example.com completions bash --as reader > ~/.bubo-completion.bash\n");
+    expect(shown.err).toContain("Bubo's commands have changed. Refresh completions: ssh -p 2222 bubo.example.com completions install bash --as reader | sh\n");
     expect(run([bash, "--norc", "--noprofile", "-c", `source ${scriptFile("bash")}`]).err).toBe("");
     // The server answering this key's own digest means nothing changed: no hint.
     writeFileSync(file, OWN_DIGEST + "\n");
@@ -322,21 +325,71 @@ tab "ssh -p 2222 bubo.example.com po" ssh -p 2222 bubo.example.com po
   });
 }
 
+// ── bash with the bash-completion package ──────────────────────────────
+// Its own _ssh is loaded on first use (complete -D, _completion_loader or _comp_load), so
+// this file's fallback has to reach it for every other host, whichever was sourced first.
+
+const BASH_COMPLETION = ["/usr/share/bash-completion/bash_completion", "/opt/homebrew/share/bash-completion/bash_completion"].find(f => existsSync(f));
+const BC_HOME = withSsh(join(homes, "bc"));
+writeFileSync(join(BC_HOME, ".ssh", "config"), "Host alpha-host\n  HostName 127.0.0.1\n");
+
+for (const bash of BASHES) {
+  const v = new TextDecoder().decode(Bun.spawnSync([bash, "-c", "echo $BASH_VERSION"]).stdout).trim();
+  for (const order of ["bash-completion first", "this file first"] as const) {
+    test.skipIf(!BASH_COMPLETION || !SHELL_BIN.zsh || v.startsWith("3."))(`bash ${v} with bash-completion, ${order}: Bubo's commands after the Bubo host, bash-completion's own ssh completion everywhere else`, () => {
+      const both = order === "bash-completion first" ? `source ${BASH_COMPLETION}; source ${scriptFile("bash")}` : `source ${scriptFile("bash")}; source ${BASH_COMPLETION}`;
+      // Enter runs each finished line, and the fake ssh logs it.
+      ptySession(`${bash} --norc --noprofile -i`, `PS1='$ '; ${both}`, [
+        "ssh alp\t\n",                              // a host from ~/.ssh/config: only bash-completion knows it
+        "ssh -p 2222 bubo.example.com po\t\n",
+        "ssh -o BatchM\tyes\n",                     // an ssh option, from bash-completion's list
+        "ssh alp\t\n",                              // a second time, from the spec the first one kept
+        "ssh -p 2222 bubo.example.com completions f\t\n",
+      ], { HOME: BC_HOME });
+      // bash-completion's _ssh asks ssh itself for its option names (ssh -Q …): proof it ran, and dropped here.
+      expect(calls().filter(c => !c.includes("__complete") && !c.startsWith("-Q "))).toEqual([
+        "alpha-host",
+        "-p 2222 bubo.example.com posts",
+        "-o BatchMode=yes",
+        "alpha-host",
+        "-p 2222 bubo.example.com completions fish",
+      ]);
+    }, 30_000);
+  }
+}
+
 // ── fish ────────────────────────────────────────────────────────────────
 
+// fish with no configuration but its own completions, as a reader's conf.d sees it. A fish that carries
+// them inside itself (4, as Homebrew builds it) has them anyway; one that reads them from its data folder
+// (3, and 4 as Debian builds it) loses that folder from the search path with --no-config.
+const FISH_OWN = "not set -q fish_complete_path[1]; and test -d $__fish_data_dir/completions; and set fish_complete_path $__fish_data_dir/completions";
+// Interactive (-i), as a terminal's fish is: only there do fish's own ssh completions step aside after a Bubo host.
 function fishComplete(line: string, extra: Record<string, string> = {}, script = scriptFile("fish")) {
-  const r = run([SHELL_BIN.fish!, "--no-config", "-c", "source $argv[1]; complete -C $argv[2]", script, line], extra);
+  const r = run([SHELL_BIN.fish!, "--no-config", "-i", "-c", `${FISH_OWN}; source $argv[1]; complete -C $argv[2]`, script, line], extra);
   return { lines: r.out === "" ? [] : r.out.trimEnd().split("\n"), err: r.err };
 }
 const fishTest = (name: string, fn: () => void, timeout?: number) => test.skipIf(!SHELL_BIN.fish)(`fish: ${name}`, fn, timeout);
+/** From fish 3.6 fish's own ssh suggestions step aside after a Bubo host; before it they follow Bubo's. */
+const fishStepsAside = () => run([SHELL_BIN.fish!, "--no-config", "-c", "source $argv[1]; __bubo_fish_steps_aside; and echo yes", scriptFile("fish")]).out.trim() === "yes";
+/** Bubo's candidates for the line: all of them from fish 3.6; before it, with fish's own (what fish gives without the file) taken out. */
+function fishBubo(line: string, extra: Record<string, string> = {}) {
+  const got = fishComplete(line, extra).lines;
+  if (fishStepsAside()) return got;
+  const none = join(dir, "none.fish");
+  writeFileSync(none, "");
+  const own = new Set(fishComplete(line, {}, none).lines);
+  return got.filter(l => !own.has(l));
+}
 
 fishTest("command names, flags, a fixed list", () => {
   expect(fishComplete("ssh -p 2222 bubo.example.com po").lines).toContain("posts\tlist posts");
-  expect(fishComplete("ssh -p 2222 bubo.example.com posts --f").lines).toEqual(["--feed\tone feed"]);
-  expect(fishComplete("ssh -p 2222 bubo.example.com completions ").lines.slice(0, 3)).toEqual(["zsh", "fish", "bash"]);
+  expect(fishBubo("ssh -p 2222 bubo.example.com posts --f")).toEqual(["--feed\tone feed"]);
+  expect(fishBubo("ssh -p 2222 bubo.example.com completions ")).toEqual(["install\tan installer: pipe it to sh", "zsh", "fish", "bash"]);
+  expect(fishBubo("ssh -p 2222 bubo.example.com completions install ")).toEqual(["zsh", "fish", "bash"]);
 });
 fishTest("a live value asks the server, with the typed options", () => {
-  expect(fishComplete("ssh -i k -p 2222 me@bubo.example.com posts --feed ").lines.slice(0, 2)).toEqual(["https://a.example/feed\tA Feed", "https://b.example/feed\tB $(touch PWNED) `touch PWNED`"]);
+  expect(fishBubo("ssh -i k -p 2222 me@bubo.example.com posts --feed ")).toEqual(["https://a.example/feed\tA Feed", "https://b.example/feed\tB $(touch PWNED) `touch PWNED`"]);
   expect(calls()).toEqual([`${LOOKUP} -i k -p 2222 me@bubo.example.com __complete 'posts' '--feed' '='`]);
 });
 fishTest("a title fragment finds the address", () => {
@@ -374,6 +427,51 @@ fishTest("a lookup that hangs is stopped at 3 seconds, with no timeout command; 
 fishTest("another host still gets fish's own ssh completion", () => {
   expect(fishComplete("ssh -").lines.some(l => l.startsWith("-p\t"))).toBe(true);
 });
+fishTest("after a Bubo host only Bubo's candidates (from fish 3.6; before it, among fish's own); everywhere else exactly what fish offers without this file, sourced once or twice", () => {
+  const only = fishStepsAside();
+  const none = join(dir, "none.fish"), twice = join(dir, "twice.fish");
+  writeFileSync(none, "");
+  writeFileSync(twice, `source ${scriptFile("fish")}\nsource ${scriptFile("fish")}\n`);
+  for (const script of [scriptFile("fish"), twice]) {
+    for (const line of ["ssh ", "ssh -", "ssh -o Batch", "ssh -l ", "ssh -p 2222 bubo.exa", "ssh other.example.com ", "ssh -p 22 bubo.example.com ", "ssh bubo.example.com ls ", "scp "]) {
+      // Names only: fish itself sometimes describes a builtin as "Command to run" and sometimes by what it does.
+      const names = (s: string) => fishComplete(line, {}, s).lines.map(l => l.split("\t")[0]);
+      expect(names(script), line).toEqual(names(none));
+    }
+    const first = (line: string, want: string[]) => { const got = fishComplete(line, {}, script); expect(got.err).toBe(""); if (only) expect(got.lines).toEqual(want); else for (const w of want) expect(got.lines).toContain(w); };
+    first("ssh -p 2222 bubo.example.com po", ["posts\tlist posts"]);
+    if (only) first("ssh -p 2222 bubo.example.com -", []);
+    first("ssh reader completions ", ["install\tan installer: pipe it to sh", "zsh", "fish", "bash"]);
+  }
+  // The line with the commands is fish's own, so this is a real check, not two empty lists.
+  expect(fishComplete("ssh other.example.com l", {}, none).lines.some(l => l.endsWith("\tCommand to run"))).toBe(true);
+});
+fishTest("fish's own ssh completions are rewritten only from fish 3.6, whatever the version's suffix, and only in an interactive fish", () => {
+  const asks = (v: string) => run([SHELL_BIN.fish!, "--no-config", "-c", "source $argv[1]; __bubo_fish_steps_aside $argv[2]; and echo yes; or echo no", scriptFile("fish"), v]).out.trim();
+  for (const v of ["3.6.0", "3.7.1", "3.7.0-123-gabc", "4.0b1", "4.8.1", "10.0"]) expect([v, asks(v)]).toEqual([v, "yes"]);
+  for (const v of ["3.3.1", "3.5.9", "2.7.1", "", "x"]) expect([v, asks(v)]).toEqual([v, "no"]);
+  // A script (not interactive) that sources the file finds fish's own ssh lines as they were, with Bubo's added.
+  const specs = (src: string) => run([SHELL_BIN.fish!, "--no-config", "-c", `${FISH_OWN}; ${src}; complete -C 'ssh -p ' >/dev/null; complete -c ssh`, scriptFile("fish")]).out.trimEnd().split("\n");
+  const plain = specs("true"), sourced = specs("source $argv[1]");
+  expect(plain.length).toBeGreaterThan(5);
+  expect(sourced.filter(l => !l.includes("__bubo"))).toEqual(plain);
+  expect(sourced.filter(l => l.includes("__bubo")).map(l => l.includes("__bubo_candidates") && l.includes("__bubo_is_bubo"))).toEqual([true]);
+});
+fishTest("installed in conf.d, with fish's configuration read as usual: after the Bubo host only Bubo's", () => {
+  const confd = join(home, ".config", "fish", "conf.d");
+  mkdirSync(confd, { recursive: true });
+  writeFileSync(join(confd, "bubo.fish"), readFileSync(scriptFile("fish")));
+  try {
+    const complete = (line: string) => { const r = run([SHELL_BIN.fish!, "-i", "-c", "complete -C $argv[1]", line]); expect(r.err).toBe(""); return r.out.trimEnd().split("\n"); };
+    const bubo = complete("ssh -p 2222 bubo.example.com completions ");
+    const want = ["install\tan installer: pipe it to sh", "zsh", "fish", "bash"];
+    if (fishStepsAside()) expect(bubo).toEqual(want); else for (const w of want) expect(bubo).toContain(w);
+    expect(complete("ssh other.example.com l").some(l => l.endsWith("\tCommand to run"))).toBe(true);
+    expect(complete("ssh -").some(l => l.startsWith("-p\t"))).toBe(true);
+  } finally {
+    rmSync(join(home, ".config"), { recursive: true, force: true });
+  }
+});
 fishTest("version hint: asked once a day in the background, shown when sourced", () => {
   rmSync(join(cache, "bubo", "checked-bubo.example.com"));
   fishComplete("ssh -p 2222 bubo.example.com posts --feed ");
@@ -382,7 +480,7 @@ fishTest("version hint: asked once a day in the background, shown when sourced",
   expect(readFileSync(file, "utf8")).toBe("abcdef012345\n");
   expect(readFileSync(join(cache, "bubo", "checked-bubo.example.com"), "utf8")).toBe(today + "\n");
   const shown = run([SHELL_BIN.fish!, "--no-config", "-i", "-c", "source $argv[1]", scriptFile("fish")]);
-  expect(shown.err).toContain("Bubo's commands have changed. Refresh completions: ssh -p 2222 bubo.example.com completions fish --as reader > ~/.config/fish/conf.d/bubo.fish\n");
+  expect(shown.err).toContain("Bubo's commands have changed. Refresh completions: ssh -p 2222 bubo.example.com completions install fish --as reader | sh\n");
   expect(run([SHELL_BIN.fish!, "--no-config", "-c", "source $argv[1]", scriptFile("fish")]).err).toBe("");
   writeFileSync(file, OWN_DIGEST + "\n");
   expect(run([SHELL_BIN.fish!, "--no-config", "-i", "-c", "source $argv[1]", scriptFile("fish")]).err).toBe("");
@@ -458,7 +556,7 @@ zshTest("sourcing data full of shell syntax runs none of it", () => {
 zshTest("version hint: shown when sourced and the commands differ, not when they match", () => {
   writeFileSync(join(cache, "bubo", "commands-bubo.example.com"), "abcdef012345\n");
   const shown = run([SHELL_BIN.zsh!, "-f", "-i", "-c", `source ${scriptFile("zsh")}`]);
-  expect(shown.err).toContain("Bubo's commands have changed. Refresh completions: ssh -p 2222 bubo.example.com completions zsh --as reader > ~/.bubo-completion.zsh\n");
+  expect(shown.err).toContain("Bubo's commands have changed. Refresh completions: ssh -p 2222 bubo.example.com completions install zsh --as reader | sh\n");
   expect(run([SHELL_BIN.zsh!, "-f", "-c", `source ${scriptFile("zsh")}`]).err).toBe("");
   writeFileSync(join(cache, "bubo", "commands-bubo.example.com"), OWN_DIGEST + "\n");
   expect(run([SHELL_BIN.zsh!, "-f", "-i", "-c", `source ${scriptFile("zsh")}`]).err).toBe("");
@@ -524,3 +622,97 @@ for (const { name, skip, offered } of SHARERS) {
     expect(key).not.toBe(alias);
   });
 }
+
+// ── the installer, `completions install | sh` ───────────────────────────
+
+/** sh as the system has it, and dash where it is installed (Debian's sh). */
+const SHS = [...new Set(["sh", "dash"].map(s => Bun.which(s)).filter((s): s is string => !!s).map(s => realpathSync(s)))];
+const installer = (args: string[] = []) => cmdCompletions(LOCAL_CONTEXT, { shell: args[0], install: true, aliases: ["reader"] }, CONNECT) as string;
+const script = (shell: string) => cmdCompletions(LOCAL_CONTEXT, { shell, aliases: ["reader"] }, CONNECT) as string;
+const PLACES: Record<string, { file: string; rc?: string; line?: string }> = {
+  zsh: { file: ".bubo-completion.zsh", rc: ".zshrc", line: "source ~/.bubo-completion.zsh" },
+  fish: { file: ".config/fish/conf.d/bubo.fish" },
+  bash: { file: ".bubo-completion.bash", rc: ".bashrc", line: "source ~/.bubo-completion.bash" },
+};
+/** Every file under `root`, as paths relative to it. */
+const filesUnder = (root: string): string[] => {
+  const p = Bun.spawnSync(["find", root, "-type", "f"]);
+  return p.stdout.toString().split("\n").filter(Boolean).map(f => f.slice(root.length + 1)).sort();
+};
+
+for (const sh of SHS) {
+  const fresh = () => realpathSync(mkdtempSync(join(dir, "install-")));
+  const install = (h: string, text: string, extra: Record<string, string> = {}) => {
+    const p = Bun.spawnSync([sh], { cwd: dir, env: { PATH: process.env.PATH!, HOME: h, ...extra }, stdin: Buffer.from(text), stdout: "pipe", stderr: "pipe" });
+    return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode };
+  };
+  const t = (name: string, fn: () => void) => test(`installer, ${sh}: ${name}`, fn, 15_000);
+
+  for (const shell of ["zsh", "fish", "bash"]) {
+    t(`$SHELL ${shell}: the script lands where the manual line puts it, and its rc line is added once`, () => {
+      const h = fresh();
+      const place = PLACES[shell]!;
+      for (let i = 0; i < 2; i++) {
+        const r = install(h, installer(), { SHELL: `/usr/local/bin/${shell}` });
+        expect(r.err).toBe("");
+        expect(r.code).toBe(0);
+        expect(r.out).toContain(`Wrote ~/${place.file}`);
+        expect(r.out).toContain("Open a new terminal");
+      }
+      expect(readFileSync(join(h, place.file), "utf8")).toBe(script(shell));
+      if (place.rc) expect(readFileSync(join(h, place.rc), "utf8")).toBe(place.line + "\n");
+      expect(filesUnder(h)).toEqual([place.file, ...(place.rc ? [place.rc] : [])].sort());
+    });
+  }
+  t("a named shell wins over $SHELL, and an rc file with no last newline gets one first", () => {
+    const h = fresh();
+    writeFileSync(join(h, ".zshrc"), "autoload -Uz compinit; compinit");
+    const r = install(h, installer(["zsh"]), { SHELL: "/bin/tcsh" });
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(h, ".bubo-completion.zsh"), "utf8")).toBe(script("zsh"));
+    expect(readFileSync(join(h, ".zshrc"), "utf8")).toBe("autoload -Uz compinit; compinit\nsource ~/.bubo-completion.zsh\n");
+  });
+  t("an rc file that already sources it is left as it is", () => {
+    const h = fresh();
+    writeFileSync(join(h, ".bashrc"), "source ~/.bubo-completion.bash\nalias ll='ls -l'\n");
+    expect(install(h, installer(["bash"])).code).toBe(0);
+    expect(readFileSync(join(h, ".bashrc"), "utf8")).toBe("source ~/.bubo-completion.bash\nalias ll='ls -l'\n");
+  });
+  t("a shell it does not know: one line naming the shells, exit 1, nothing written", () => {
+    const h = fresh();
+    for (const shell of ["/bin/tcsh", ""]) {
+      const r = install(h, installer(), { SHELL: shell });
+      expect(r.code).toBe(1);
+      expect(r.out).toBe("");
+      expect(r.err).toBe(`Tab completion works in zsh, fish and bash. Name yours: ${CONNECT} completions install zsh --as reader\n`);
+    }
+    expect(filesUnder(h)).toEqual([]);
+  });
+  t("a copy cut short anywhere, or nothing at all, writes nothing and leaves an installed script alone", () => {
+    const h = fresh();
+    mkdirSync(join(h, ".config/fish/conf.d"), { recursive: true });
+    writeFileSync(join(h, ".config/fish/conf.d/bubo.fish"), "# the installed one\n");
+    const full = installer();
+    const cuts = [0, 1, 40, 500, ...Array.from({ length: 12 }, (_, i) => Math.floor(full.length * (i + 1) / 13)), full.length - 30, full.length - 5, full.length - 2];
+    for (const shell of ["zsh", "fish", "bash"]) {
+      for (const cut of cuts) {
+        const r = install(h, full.slice(0, cut), { SHELL: `/bin/${shell}` });
+        expect(r.out).toBe("");
+        expect(filesUnder(h)).toEqual([".config/fish/conf.d/bubo.fish"]);
+        expect(readFileSync(join(h, ".config/fish/conf.d/bubo.fish"), "utf8")).toBe("# the installed one\n");
+      }
+    }
+  });
+}
+
+test("the installer's heredoc marker is never a line of the script it carries", () => {
+  const text = cmdCompletions(LOCAL_CONTEXT, { shell: "zsh", install: true }, CONNECT) as string;
+  const marker = /<<'([A-Z_]+)'/.exec(text)![1]!;
+  expect(script("zsh").split("\n")).not.toContain(marker);
+  // A script holding the usual marker gets a longer one.
+  const odd = installScript([{ shell: "fish", script: "echo a\nBUBO_SCRIPT_END\necho b\n", file: "~/x.fish" }], "r", "f");
+  const h = realpathSync(mkdtempSync(join(dir, "install-")));
+  const p = Bun.spawnSync(["sh"], { env: { PATH: process.env.PATH!, HOME: h, SHELL: "/bin/fish" }, stdin: Buffer.from(odd) });
+  expect(p.exitCode).toBe(0);
+  expect(readFileSync(join(h, "x.fish"), "utf8")).toBe("echo a\nBUBO_SCRIPT_END\necho b\n");
+});

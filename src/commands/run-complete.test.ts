@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { join } from "path";
-import { loadedAtStart, HEAVY } from "./startup-graph.test-util";
+import { loadedAtStart, reachable, HEAVY, RUNS_COMMANDS } from "./startup-graph.test-util";
 
 const SRC = join(import.meta.dir, "..");
 
@@ -9,9 +9,9 @@ const SRC = join(import.meta.dir, "..");
 // small. If it fails, something heavy was imported into the completion path;
 // load it where it is used instead (see the note at the top of tui.tsx).
 test("a Tab press loads none of the reader, the commands or the session hosts", () => {
-  const loaded = loadedAtStart(SRC, "commands/run-complete.ts");
+  const loaded = reachable(SRC, "commands/run-complete.ts");
   expect(loaded).toContain("commands/complete.ts");   // the walk really followed imports
-  expect(loaded.filter(HEAVY)).toEqual([]);
+  expect(loaded.filter(m => HEAVY(m) || RUNS_COMMANDS(m))).toEqual([]);
 });
 
 test("reading the flags loads next to nothing", () => {

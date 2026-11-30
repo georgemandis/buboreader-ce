@@ -9,7 +9,7 @@ export interface Denied { denied: string }
 export type CliOutput = string | Uint8Array | Denied;
 export type CommandContext = SessionContext & { fetchImpl?: typeof fetch; linkDelayMs?: number };
 
-export async function beforeCommand(db: Database, userId: string, _args: string[], _ctx: CommandContext, _stdin?: string): Promise<CliOutput | undefined> {
+export async function beforeCommand(db: Database, userId: string, _args: string[], _ctx: CommandContext, _stdin?: string, _runAs?: (userId: string) => Promise<CliOutput>): Promise<CliOutput | undefined> {
   q.ensureUser(db, userId);
   return undefined;
 }
@@ -17,11 +17,5 @@ export async function beforeCommand(db: Database, userId: string, _args: string[
 export function editionCommands(): Command[] { return []; }
 
 export function editionValueLookups(): Record<string, ValueLookup> { return {}; }
-
-export function extraCommandNames(_ctx: SessionContext): string[] { return []; }
-
-export async function runExtraCommand(_db: Database, _userId: string, _command: string, _rest: string[], _ctx: CommandContext, _stdin?: string): Promise<CliOutput | undefined> {
-  return undefined;
-}
 
 export function afterUpdate(_db: Database, _userId: string, _ctx: SessionContext): void {}

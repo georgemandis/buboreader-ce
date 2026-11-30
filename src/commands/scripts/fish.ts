@@ -251,6 +251,54 @@ function __bubo_candidates
     end
 end
 
+# After a Bubo host only Bubo's candidates make sense, so fish's own ssh
+# completions (hosts, local commands, ssh's options) step aside there. They are
+# loaded now, as the first Tab on ssh would load them, read back, and added
+# again with one more condition. Those lines are fish's own, or the person's
+# own ssh completions: local configuration, never text from the server or the
+# data. A second source leaves the ones already guarded as they are.
+# Only in an interactive fish (a script never presses Tab), and only from fish
+# 3.6: an older fish keeps one condition per line and prints lines it cannot
+# read back, so there fish's own suggestions appear alongside Bubo's.
+# Asked once for each of fish's lines on every Tab: the answer is kept for the
+# command line and cursor it was worked out for.
+function __bubo_not_bubo
+    set -l key (commandline -p | string collect; commandline -cp | string collect)
+    if test "$key" != "$__bubo_key"
+        set -g __bubo_key $key
+        set -g __bubo_other 1
+        __bubo_is_bubo; and set __bubo_other 0
+    end
+    test $__bubo_other = 1
+end
+# True from fish 3.6 on, whatever follows the version's first two numbers (3.7.0-123-gabc, 4.0b1).
+# $argv[1]: the version, this fish's own when not given.
+function __bubo_fish_steps_aside
+    set -l raw $argv[1]
+    set -q raw[1]; or set raw $version
+    set -q raw[1]; or set raw $FISH_VERSION
+    set -l v (string match -r -- '^[0-9]+\.[0-9]+' $raw | string split .)
+    set -q v[2]; or return 1
+    test $v[1] -gt 3; and return 0
+    test $v[1] -eq 3; and test $v[2] -ge 6
+end
+if status is-interactive; and __bubo_fish_steps_aside
+    complete -C 'ssh -p ' >/dev/null 2>&1
+    set -l __bubo_specs (complete -c ssh)
+    if set -q __bubo_specs[1]
+        complete -e -c ssh
+        for spec in $__bubo_specs
+            if string match -q -- '*__bubo_candidates*' $spec
+                continue
+            else if string match -q -- '*__bubo_not_bubo*' $spec
+                eval $spec
+            else
+                eval $spec -n __bubo_not_bubo
+            end
+        end
+    end
+    set -e __bubo_specs
+end
 complete -c ssh -n __bubo_is_bubo -f -k -a '(__bubo_candidates)'
 
 if status is-interactive

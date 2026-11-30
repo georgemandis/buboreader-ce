@@ -24,8 +24,13 @@ manage. Feeds are fetched on the server on a schedule; you read what it has.
 
 Every action is one command: \`${REMOTE} <command>\`. Output is plain
 text on stdout. Commands marked [json] also accept \`--json\` and then print
-one JSON document instead. A refusal or an error is one line on stderr with a
-non-zero exit status; success is exit status 0.
+one JSON document instead. A refusal or an error goes to stderr with a
+non-zero exit status. Words a command does not take (an unknown flag, a
+missing argument) are refused the same way, with the command's usage line;
+so is an unknown command.
+Success is exit status 0. A flag value with a space reaches the server as
+separate words: quote it twice (--feed '"Daring Fireball"') or give the
+feed's address.
 
 ## Reading
 

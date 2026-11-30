@@ -8,7 +8,7 @@ const values = (v: Values | undefined): string =>
   v === undefined ? "" : Array.isArray(v) ? v.join(",") : "@";
 
 /** One line per command, flag and argument, tab-separated: path, kind, name, values, summary.
- *  path   = the parent commands joined by spaces ("" at the top; "admin keys" for a subcommand of it)
+ *  path   = the parent commands joined by spaces ("" at the top; "completions" for its subcommand install)
  *  kind   = "c" command | "f" flag | "a" argument (in order)
  *  values = ""  (a command; a flag without a value; a free-text argument)
  *         | "=" (a flag that takes free text)

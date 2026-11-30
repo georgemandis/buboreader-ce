@@ -13,7 +13,7 @@ import { exitLines, updateNotice, startupNotice } from "./drain";
 import { renderOptions } from "./render-options";
 import { installCrashGuard } from "./crash";
 import { remoteCommand } from "./edition/identity";
-import { LOCAL_CONTEXT } from "./edition/context";
+import { LOCAL_CONTEXT, onOwnMachine, startedBySshServer } from "./edition/context";
 import { VERSION } from "./version";
 
 // Bubo Reader CE's entry point. On its own, `bubo` is a reader on this
@@ -48,7 +48,8 @@ if (positionals.length > 0) {
   if (positionals[0] === "import" && positionals.length === 1) stdin = await Bun.stdin.text();
   else if (positionals[0] === "crosspoint" && crosspointFileArg(positionals.slice(1)) === undefined) stdinBytes = new Uint8Array(await Bun.stdin.arrayBuffer());
   try {
-    const output = await runCli(db, userId, positionals, stdin, stdinBytes, ctx);
+    // A command typed here, not passed on by the SSH server: a file it names is the reader's.
+    const output = await runCli(db, userId, positionals, stdin, stdinBytes, startedBySshServer(flags) ? ctx : onOwnMachine(ctx));
     if (isDenied(output)) { process.stderr.write(output.denied + "\n"); closeDatabase(db); process.exit(1); }
     if (output instanceof Uint8Array) process.stdout.write(output);
     else if (output) { process.stdout.write(output); if (!output.endsWith("\n")) process.stdout.write("\n"); }

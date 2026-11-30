@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { runCli, splitGlobalFlags, crosspointFileArg } from "./cli";
 import { openDatabase, closeDatabase } from "./db/database";
 import { Database } from "bun:sqlite";
@@ -7,7 +7,9 @@ import { unzipSync, strFromU8 } from "fflate";
 import { ensureUser } from "./db/queries";
 import * as q from "./db/queries";
 import { generateOpml } from "./feeds/opml";
-import { LOCAL_CONTEXT } from "./edition/context";
+import { LOCAL_CONTEXT, onOwnMachine, startedBySshServer } from "./edition/context";
+import { crosspointFileElsewhere } from "./commands/handlers/exports";
+import { remoteCommand } from "./edition/identity";
 
 const TEST_DB = "/tmp/bubo-cli-test.db";
 
@@ -72,8 +74,8 @@ describe("cli", () => {
     expect(output).toContain("Feeds: 0");
   });
   it("shows error for unknown command", async () => {
-    const output = await runCli(db, "local", ["nonsense"]);
-    expect(output).toContain("Unknown command");
+    const output = await runCli(db, "local", ["nonsense"]) as { denied: string };
+    expect(output.denied).toStartWith("Unknown command: nonsense\nAvailable: add, remove, list");
   });
 });
 
@@ -106,8 +108,11 @@ describe("epub command", () => {
     await expect(runCli(db, "local", ["epub", "--since", "2099-01-01"])).rejects.toThrow("No posts match");
   });
   it("rejects malformed flags", async () => {
-    const out = await runCli(db, "local", ["epub", "--since", "not-a-date"]);
-    expect(out).toContain("YYYY-MM-DD");
+    const usage = "Usage: epub [--today] [--since <YYYY-MM-DD>] [--feed <address or name>] [--starred] [--unread] [--post <id>]";
+    expect(await runCli(db, "local", ["epub", "--since", "not-a-date"])).toEqual({ denied: `--since needs a date in YYYY-MM-DD form\n${usage}` });
+    expect(await runCli(db, "local", ["epub", "--since"])).toEqual({ denied: `--since needs a value\n${usage}` });
+    expect(await runCli(db, "local", ["epub", "--bogus"])).toEqual({ denied: `Unknown flag: --bogus\n${usage}` });
+    expect(await runCli(db, "local", ["html", "--since=nope"])).toEqual({ denied: `--since needs a date in YYYY-MM-DD form\n${usage.replace("epub", "html")}` });
   });
 });
 
@@ -169,9 +174,57 @@ describe("crosspoint command", () => {
     expect(received.reduce((s, c) => s + c.byteLength, 0)).toBe(100);
     server.stop();
   });
-  it("shows usage when there is no file and no stdin", async () => {
-    const out = await runCli(db, "local", ["crosspoint"]);
-    expect(out).toContain("Usage: bubo crosspoint");
+  const USAGE = `Usage: crosspoint [file] [--host <ip[:port]>]\n(or pipe an EPUB in: ${remoteCommand("epub --today")} | bubo crosspoint)`;
+  it("refuses with its usage and the pipe hint when there is no file and no stdin", async () => {
+    expect(await runCli(db, "local", ["crosspoint"])).toEqual({ denied: USAGE });
+    expect(await runCli(db, "local", ["crosspoint", "--host", "1.2.3.4"])).toEqual({ denied: USAGE });
+    expect(await runCli(db, "local", ["crosspoint", "--host=1.2.3.4:81"])).toEqual({ denied: USAGE });   // the address is not taken for a file
+  });
+  it("refuses --host with no address, and a flag it does not have", async () => {
+    expect(await runCli(db, "local", ["crosspoint", "--host"])).toEqual({ denied: `--host needs a value\n${USAGE}` });
+    expect(await runCli(db, "local", ["crosspoint", "--port", "81"])).toEqual({ denied: `Unknown flag: --port\n${USAGE}` });
+  });
+  it("takes the file wherever it sits among the flags, in either --host form", async () => {
+    for (const words of [["/nope/x.epub"], ["--host", "1.2.3.4", "/nope/x.epub"], ["/nope/x.epub", "--host", "1.2.3.4"], ["--host=1.2.3.4:81", "/nope/x.epub"]]) {
+      await expect(runCli(db, "local", ["crosspoint", ...words], undefined, undefined, onOwnMachine(LOCAL_CONTEXT)), words.join(" ")).rejects.toThrow("No such file: /nope/x.epub");
+    }
+  });
+  it("on the reader's own machine, sends the file it names", async () => {
+    let bytes = 0;
+    const server = Bun.serve<{ expected: number }>({
+      port: 0,
+      fetch(req, srv) { if (srv.upgrade(req, { data: { expected: 0 } })) return; return new Response("", { status: 400 }); },
+      websocket: {
+        message(ws, msg) {
+          if (typeof msg === "string") { ws.data.expected = parseInt(msg.split(":")[2], 10); ws.send("READY"); }
+          else { bytes += (msg as ArrayBuffer).byteLength; if (bytes >= ws.data.expected) ws.send("DONE"); }
+        },
+      },
+    });
+    const file = "/tmp/bubo-cli-test-book.epub";
+    await Bun.write(file, new Uint8Array(64).fill(7));
+    try {
+      const out = await runCli(db, "local", ["crosspoint", file, "--host", `localhost:${server.port}`], undefined, undefined, onOwnMachine(LOCAL_CONTEXT));
+      expect(out).toBe(`Sent bubo-cli-test-book.epub to Crosspoint at localhost:${server.port}`);
+      expect(bytes).toBe(64);
+    } finally { server.stop(); unlinkSync(file); }
+  });
+  it("over SSH, a file it names is refused and never opened: the path would be the server's", async () => {
+    const file = "/tmp/bubo-cli-test-book.epub";
+    await Bun.write(file, new Uint8Array(64).fill(7));
+    const opened = spyOn(Bun, "file");
+    try {
+      for (const words of [[file], [file, "--host", "127.0.0.1:9"], [`--host=127.0.0.1:9`, file]]) {
+        expect(await runCli(db, "local", ["crosspoint", ...words], undefined, new Uint8Array(8))).toEqual({ denied: crosspointFileElsewhere() });
+      }
+      expect(opened).not.toHaveBeenCalled();
+    } finally { opened.mockRestore(); unlinkSync(file); }
+  });
+  it("a command is taken as typed on this machine only when the SSH server's flags are absent", () => {
+    expect(startedBySshServer({})).toBe(false);
+    expect(startedBySshServer({ userId: "SHA256:abc" })).toBe(true);
+    expect(startedBySshServer(splitGlobalFlags(["--user-id=u", "--db=/x", "--", "crosspoint", "a.epub"]))).toBe(true);
+    expect(startedBySshServer(splitGlobalFlags(["crosspoint", "a.epub"]))).toBe(false);
   });
 });
 
@@ -194,6 +247,26 @@ describe("crosspointFileArg", () => {
   });
   it("returns undefined for empty args", () => {
     expect(crosspointFileArg([])).toBeUndefined();
+  });
+});
+
+describe("words a command does not take", () => {
+  let db: Database;
+  beforeEach(() => { db = openDatabase(":memory:"); });
+  afterEach(() => closeDatabase(db));
+
+  it("add and remove with no address refuse with their usage", async () => {
+    expect(await runCli(db, "u", ["add"])).toEqual({ denied: "Usage: add <url> [--category <name>]" });
+    expect(await runCli(db, "u", ["add", "https://a.example/rss", "--category"])).toEqual({ denied: "--category needs a value\nUsage: add <url> [--category <name>]" });
+    expect(await runCli(db, "u", ["remove"])).toEqual({ denied: "Usage: remove <url>" });
+    expect(await runCli(db, "u", ["remove", "https://a.example/rss", "https://b.example/rss"])).toEqual({ denied: "Unexpected: https://b.example/rss\nUsage: remove <url>" });
+  });
+  it("update and import refuse words they do not take", async () => {
+    expect(await runCli(db, "u", ["update", "now"])).toEqual({ denied: "Unexpected: now\nUsage: update" });
+    expect(await runCli(db, "u", ["import", "--bogus"])).toEqual({ denied: "Unknown flag: --bogus\nUsage: import [url]" });
+  });
+  it("an unknown command is a refusal", async () => {
+    expect(await runCli(db, "u", ["nonsense"])).toMatchObject({ denied: expect.stringMatching(/^Unknown command: nonsense\nAvailable: /) });
   });
 });
 
