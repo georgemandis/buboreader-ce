@@ -12,67 +12,34 @@ import { buildEpub } from "./epub/build";
 import { discoverDevice, uploadEpub } from "./crosspoint/client";
 import { basename } from "path";
 import { fetchableForUser } from "./feeds/schedule";
-import { LOCAL_CONTEXT, EDITION_BOOLEAN_FLAGS, EDITION_VALUE_FLAGS, type SessionContext, type EditionFlags } from "./edition/context";
+import { LOCAL_CONTEXT, type SessionContext } from "./edition/context";
+import { crosspointFileArg } from "./cli-flags";
 import { feedRoom, limitsFor, LIMIT_MESSAGES } from "./edition/limits";
 import { beforeCommand, runExtraCommand, afterUpdate, type Denied, type CommandContext } from "./edition/commands";
 import { commandTree } from "./commands/registry";
-import { complete } from "./commands/complete";
+import { runComplete } from "./commands/run-complete";
 import { cmdHelp } from "./commands/help";
 import { cmdCompletions } from "./commands/completions";
 import { buildHtml } from "./epub/html";
 import { remoteCommand } from "./edition/identity";
 import { isLocalFeed } from "./imports/stars-place";
 
-export type GlobalFlags = EditionFlags & {
-  db?: string;
-  userId?: string;
-  /** Session-host mode: the Unix socket to listen on (`bubo --host <socket>`, started by the SSH server). */
-  host?: string;
-  positionals: string[];
-};
-
-// Consume only LEADING --db/--user-id global flags (either --name=value or
-// --name value form) and the flags the edition defines (edition/context.ts);
-// everything from the first other token onward is the subcommand and its
-// args, passed through untouched.
-export function splitGlobalFlags(argv: string[]): GlobalFlags {
-  const result: GlobalFlags = { positionals: [] };
-  let i = 0;
-  while (i < argv.length && argv[i].startsWith("--")) {
-    // "--" ends global flags; the SSH server always inserts it before the
-    // client's own arguments so those can never be parsed as globals.
-    if (argv[i] === "--") { i += 1; break; }
-    const eq = argv[i].indexOf("=");
-    const name = eq === -1 ? argv[i].slice(2) : argv[i].slice(2, eq);
-    if (eq === -1 && name in EDITION_BOOLEAN_FLAGS) { (result as any)[EDITION_BOOLEAN_FLAGS[name]!] = true; i += 1; continue; }
-    if (name !== "db" && name !== "user-id" && name !== "host" && !(name in EDITION_VALUE_FLAGS)) break;
-    const value = eq === -1 ? argv[i + 1] : argv[i].slice(eq + 1);
-    if (name === "db") result.db = value;
-    else if (name === "host") result.host = value;
-    else if (name in EDITION_VALUE_FLAGS) (result as any)[EDITION_VALUE_FLAGS[name]!] = value;
-    else result.userId = value;
-    i += eq === -1 ? 2 : 1;
-  }
-  result.positionals = argv.slice(i);
-  return result;
-}
-
-// A CLI result that must be printed to stderr with exit status 1.
+// The flags ahead of a command, and the two small checks the entry point makes
+// before it knows it needs any of this file, live in cli-flags.ts so a Tab
+// press (commands/run-complete.ts) never loads the rest.
+export { splitGlobalFlags, isDenied, crosspointFileArg, type GlobalFlags } from "./cli-flags";
 export type { Denied };
-export const isDenied = (r: unknown): r is Denied => typeof r === "object" && r !== null && "denied" in r;
 
 /** Test seams for the GitHub lookups; production never sets them. */
 export type CliContext = CommandContext & { /** Test seam: how `import` fetches the feeds it has just added. */ feedFetcher?: (url: string) => Promise<import("./feeds/fetcher").FetchResult> };
 
 export async function runCli(db: Database, userId: string, args: string[], stdin?: string, stdinBytes?: Uint8Array, ctx: CliContext = LOCAL_CONTEXT): Promise<string | Uint8Array | Denied> {
   // Who may run a command at all, and anything that must happen first, is the edition's (edition/commands.ts).
-  const early = await beforeCommand(db, userId, args, ctx, stdin);
-  if (early !== undefined) return args[0] === "__complete" ? "" : early;
+  // Hidden: the shell completions ask here for what only the server knows (commands/run-complete.ts).
+  if (args[0] === "__complete") return runComplete(db, userId, args, ctx, stdin);
 
-  // Hidden: the shell completions ask here for what only the server knows. Candidates only, never a refusal or an error.
-  if (args[0] === "__complete") {
-    try { return complete(db, userId, ctx, args.slice(1)); } catch { return ""; }
-  }
+  const early = await beforeCommand(db, userId, args, ctx, stdin);
+  if (early !== undefined) return early;
 
   const command = args[0];
   const rest = args.slice(1);
@@ -367,16 +334,6 @@ function cmdHtml(db: Database, userId: string, args: string[]): string {
 }
 
 const CROSSPOINT_USAGE = `Usage: bubo crosspoint [file] [--host <ip[:port]>]\n(or pipe an EPUB in: ${remoteCommand("epub --today")} | bubo crosspoint)`;
-
-// Given the args after the "crosspoint" subcommand, return the file positional
-// (the first non-flag token that isn't the value of --host), or undefined.
-export function crosspointFileArg(args: string[]): string | undefined {
-  const hostIdx = args.indexOf("--host");
-  const filtered = hostIdx !== -1
-    ? args.filter((_, i) => i !== hostIdx && i !== hostIdx + 1)
-    : args;
-  return filtered.find(a => !a.startsWith("--"));
-}
 
 async function cmdCrosspoint(args: string[], stdinBytes?: Uint8Array): Promise<string> {
   let host: string | undefined;

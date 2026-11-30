@@ -1,8 +1,11 @@
 import "./signals-early";
-import { render } from "ink";
 import { homedir } from "os";
 import { dirname, join } from "path";
-import { runCli, splitGlobalFlags, crosspointFileArg, isDenied } from "./cli";
+// Only what every start needs is imported here. The commands (./cli), the
+// full-screen reader (ink, ./app) and a Tab press's small path
+// (./commands/run-complete) are each loaded where they are used, so a command
+// never pays for the reader and a Tab press pays for neither.
+import { splitGlobalFlags, crosspointFileArg, isDenied } from "./cli-flags";
 import { openDatabase, closeDatabase } from "./db/database";
 import { ensureUser, touchSession, readAndStampTuiSession, readAndStampVersion, takeResumePost, getUserPost } from "./db/queries";
 import { MOUSE_OFF } from "./input/mouse";
@@ -27,8 +30,18 @@ const ctx = LOCAL_CONTEXT;
 const db = openDatabase(dbPath);
 ensureUser(db, userId);
 
+// A Tab press (the hidden __complete): candidates on stdout, nothing else, exit 0.
+if (positionals[0] === "__complete") {
+  const { runComplete } = await import("./commands/run-complete");
+  const out = await runComplete(db, userId, positionals, ctx);
+  if (out) process.stdout.write(out + "\n");
+  closeDatabase(db);
+  process.exit(0);
+}
+
 // Command mode: arguments after the flags.
 if (positionals.length > 0) {
+  const { runCli } = await import("./cli");
   let stdin: string | undefined;
   let stdinBytes: Uint8Array | undefined;
   // `import <url>` fetches its OPML; only a bare `import` reads it from stdin.
@@ -58,7 +71,7 @@ const taken = takeResumePost(db, userId);
 const resumePostId = taken !== null && getUserPost(db, userId, taken) !== null ? taken : null;
 const notice = startupNotice(null, previousVersion !== null && previousVersion !== VERSION ? updateNotice(VERSION, resumePostId !== null) : null);
 
-const { App } = await import("./app");
+const [{ App }, { render }] = await Promise.all([import("./app"), import("ink")]);
 process.stdout.write("\x1b[2J\x1b[H");
 
 // A restart of the server ends the session through the App; the two lines go

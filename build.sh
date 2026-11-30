@@ -6,6 +6,7 @@ echo "==> Installing dependencies..."
 
 echo "==> Building TUI binary..."
 (cd src && NODE_ENV=production bun build --compile tui.tsx --outfile bubo)
+(cd src && NODE_ENV=production bun build --compile complete-entry.ts --outfile bubo-complete)
 
 echo "==> Building worker binary..."
 (cd worker && NODE_ENV=production bun build --compile fetch-feeds.ts --outfile ../bubo-worker)
@@ -16,6 +17,7 @@ echo "==> Building SSH server..."
 echo ""
 echo "Done! Built:"
 echo "  src/bubo            TUI and CLI"
+echo "  src/bubo-complete   answers Tab completion quickly"
 echo "  bubo-worker         feed fetcher, for cron"
 echo "  server/bubo-server  SSH server"
 echo ""

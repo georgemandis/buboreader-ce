@@ -6,6 +6,7 @@ data/
 ssh/
 dist/
 src/bubo
+bubo-complete
 bubo-worker
 server/bubo-server
 server/.ssh/

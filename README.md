@@ -108,6 +108,7 @@ To run an open server that accepts any key, set `BUBO_ALLOW_ANY_KEY=1`. Each new
 | `BUBO_ALLOW_ANY_KEY` | off | `1` lets any key connect |
 | `BUBO_DB_PATH` | `data/bubo.db` | The SQLite database; `ops.db` sits next to it |
 | `BUBO_TUI_BINARY` | `../src/bubo` | The compiled TUI the server starts for each session |
+| `BUBO_COMPLETE_BINARY` | `bubo-complete` beside the TUI binary | The small binary that answers Tab completion. If it is missing the TUI binary answers, a little slower |
 | `BUBO_HOST_KEY` | unset | The server's ed25519 host key in PEM form. When unset, the key is read from (or created at) `.ssh/id_ed25519` |
 | `BUBO_MAX_SESSIONS` | from RAM | How many interactive sessions run at once. Each one is a Bun process of about 150 MB, so the default is worked out from the machine's memory |
 | `BUBO_METRICS_ADDR` | unset | An address such as `127.0.0.1:9100` to serve Prometheus metrics at `/metrics` |
@@ -182,13 +183,7 @@ When Bubo's commands change, the script says so in a new terminal and prints the
 If you reach the server through a different alias in `~/.ssh/config`, add `--as <alias>`: `ssh bubo completions fish --as myalias`.
 If the connect line has a port (`-p`) and your `~/.ssh/config` sets that port for the host, add the host itself with `--as <host>` so Tab recognizes it without `-p`.
 
-Each Tab asks the server, so it is faster with a shared connection. Add this for the host in `~/.ssh/config`:
-
-```
-Host bubo
-  ControlMaster auto
-  ControlPersist 10m
-```
+When Tab asks the server, the script keeps that connection open for a minute (a socket in `~/.ssh/` named `bubo-…`, one per host and set of options; only when `~/.ssh` exists), so the next Tab does not connect again. Nothing to set up.
 
 Two limits. In bash, typing part of a feed's title before Tab does not find it; Tab on an empty value lists every feed. In fish, fish's own ssh suggestions appear after Bubo's. `ssh bubo help [command]` prints a command's usage. `--feed` takes part of a title, or the feed's full address for an exact match.
 

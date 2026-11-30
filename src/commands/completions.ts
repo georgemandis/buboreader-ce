@@ -29,7 +29,7 @@ bash:  ${connect} completions bash > ~/.bubo-completion.bash && echo 'source ~/.
 Connect through an alias in ~/.ssh/config? Add it: ${connect} completions fish --as myalias
 In bash, Tab after --feed lists your feeds; typing part of a title first only works in zsh and fish.
 In fish, Bubo's suggestions come first; fish's own ssh suggestions follow.
-Faster lookups: add ControlMaster auto and ControlPersist 10m for this host in ~/.ssh/config.`;
+When Tab asks the server, the connection stays open for a minute so the next Tab is quicker.`;
 }
 
 /** args: [shell?] and any number of `--as <alias>`. No shell → the install instructions for all three.

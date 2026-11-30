@@ -190,8 +190,11 @@ func main() {
 			log.Error("metrics server shutdown error", "error", err)
 		}
 	}
-	if err := s.Shutdown(ctx); err != nil {
-		log.Fatal("Shutdown error", "error", err)
+	// Not a fatal error when connections are still open after the wait: they are closed (shutdown.go).
+	if forced, err := stopSSH(s.Shutdown, s.Close, sshStopWait); err != nil {
+		log.Error("Shutdown error", "error", err)
+	} else if forced {
+		log.Info("closed the connections still open after the wait")
 	}
 }
 
@@ -277,7 +280,7 @@ func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
 	}
 	args := buildCliArgs(userId, dbPath, cmdArgs)
 
-	cmd := exec.Command(tuiBinary, args...)
+	cmd := exec.Command(binaryFor(cmdArgs), args...)
 	cmd.Dir = "."
 	cmd.Env = childEnv(os.Environ())
 	cmd.Stderr = s.Stderr()

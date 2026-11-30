@@ -9,6 +9,8 @@ COPY worker/ ./worker/
 # NODE_ENV=production keeps React's development build (and its per-render
 # checks) out of the compiled binaries.
 RUN cd src && NODE_ENV=production bun build --compile tui.tsx --outfile ../bubo
+# The small binary that answers a Tab press (src/complete-entry.ts); the server finds it beside bubo.
+RUN cd src && NODE_ENV=production bun build --compile complete-entry.ts --outfile ../bubo-complete
 RUN cd worker && NODE_ENV=production bun build --compile fetch-feeds.ts --outfile ../bubo-worker
 
 # Stage 2: build the SSH server
@@ -23,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends cron ca-certifi
 WORKDIR /app
 
 COPY --from=tui-build /build/bubo /usr/local/bin/bubo
+COPY --from=tui-build /build/bubo-complete /usr/local/bin/bubo-complete
 COPY --from=tui-build /build/bubo-worker /usr/local/bin/bubo-worker
 COPY --from=server-build /build/bubo-server /usr/local/bin/bubo-server
 COPY entrypoint.sh /app/entrypoint.sh

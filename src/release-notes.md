@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.28.1 — 2026-11-29
+
+- Tab completion answers faster. To get all of it, run `ssh bubo completions` again and repeat its install line: the connection then stays open for a minute after a Tab, so the next one is quicker.
+
 ## 0.28.0 — 2026-11-29
 
 - Tab completion for your shell: `ssh bubo completions` prints a one-line install for zsh, fish and bash. Tab offers commands, flags, and your own feeds and posts.

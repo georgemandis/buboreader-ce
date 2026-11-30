@@ -53,6 +53,19 @@ const env = (extra: Record<string, string> = {}) => ({ PATH: `${bin}:${process.e
 /** The ssh calls the fake has seen, each as its arguments joined by spaces. */
 const calls = () => existsSync(log) ? readFileSync(log, "utf8").split("--end--\n").filter(Boolean).map(c => c.trimEnd().split("\n").join(" ")) : [];
 
+// Homes for connection sharing. The default home above has no .ssh, so the other tests' lookups share
+// nothing. These sit under /tmp, not tmpdir(): macOS's is long enough on its own to make a socket path too long.
+const homes = realpathSync(mkdtempSync("/tmp/bubo-h-"));
+afterAll(() => rmSync(homes, { recursive: true, force: true }));
+const withSsh = (h: string) => { mkdirSync(join(h, ".ssh"), { recursive: true }); return h; };
+const SSH_HOME = withSsh(join(homes, "h"));
+const LONG_HOME = withSsh(join(homes, "x".repeat(80 - "/.ssh/bubo-".length - join(homes, "").length)));
+const SPACED_HOME = withSsh(join(homes, "a b"));
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A call that shares the connection for HOME `h`: the sharing options between the fixed ones and the copied ones. */
+const sharing = (h: string) => new RegExp(`^${escapeRe(LOOKUP)} -o ControlMaster=auto -o ControlPath=${escapeRe(h)}/\\.ssh/bubo-\\d+ -o ControlPersist=60 -`);
+const controlPath = (call: string) => /ControlPath=(\S+)/.exec(call)?.[1];
+
 beforeEach(() => {
   rmSync(log, { force: true });
   rmSync(join(dir, "PWNED"), { force: true });
@@ -418,10 +431,13 @@ zshTest("a zsh with no rc file: sourcing starts the completion system itself", (
   const [po] = ptySession(`${SHELL_BIN.zsh} -f -i`, `PS1='> '; source ${scriptFile("zsh")}`, ["ssh -p 2222 bubo.example.com po\t"]);
   expect(po).toContain("bubo.example.com posts ");
 });
+// The completion functions called directly, with compadd standing in (it prints the addresses offered),
+// so the time can be measured. Its arguments: the script, then the words of the line.
+const ZDRIVE = join(dir, "zdrive.zsh");
+writeFileSync(ZDRIVE, `compdef() { : }\nsource $1; shift\ncompadd() { local a; for a in "$@"; do [[ $a == https://* ]] && print -r -- $a; done }\n_ssh() { : }\nwords=("$@"); CURRENT=$#; PREFIX=\${words[CURRENT]}\n_bubo_ssh\n`);
+
 zshTest("only the options a lookup can use are copied into it; a hang is stopped at 3 seconds", () => {
-  // The completion functions called directly, with compadd standing in, so the time can be measured.
-  const driver = join(dir, "zdrive.zsh");
-  writeFileSync(driver, `compdef() { : }\nsource $1; shift\ncompadd() { local a; for a in "$@"; do [[ $a == https://* ]] && print -r -- $a; done }\n_ssh() { : }\nwords=("$@"); CURRENT=$#; PREFIX=\${words[CURRENT]}\n_bubo_ssh\n`);
+  const driver = ZDRIVE;
   const line = ["ssh", "-N", "-L", "1:2:3", "-i", "k", "-p", "2222", "bubo.example.com", "posts", "--feed", ""];
   expect(run([SHELL_BIN.zsh!, "-f", driver, scriptFile("zsh"), ...line]).out.trim().split("\n")).toEqual(["https://a.example/feed", "https://b.example/feed"]);
   expect(calls()).toEqual([`${LOOKUP} -i k -p 2222 bubo.example.com __complete 'posts' '--feed' '='`]);
@@ -453,3 +469,58 @@ zshTest("version hint: asked once a day in the background", () => {
   expect(readFileSync(join(cache, "bubo", "commands-bubo.example.com"), "utf8")).toBe("abcdef012345\n");
   expect(calls().filter(c => c.endsWith("__complete '--version'"))).toHaveLength(1);
 });
+
+// ── connection sharing, in every shell ──────────────────────────────────
+
+/** The values one shell offers for a line, with `extra` in its environment (fish's own file suggestions left out). */
+type Offered = (line: string, extra: Record<string, string>) => string[];
+const SHARERS: { name: string; skip: boolean; offered: Offered }[] = [
+  ...BASHES.map(bash => ({
+    name: `bash ${new TextDecoder().decode(Bun.spawnSync([bash, "-c", "echo $BASH_VERSION"]).stdout).trim()}`,
+    skip: false,
+    offered: (line: string, extra: Record<string, string>) => bashComplete(bash, line, extra).replies,
+  })),
+  { name: "fish", skip: !SHELL_BIN.fish, offered: (line, extra) => fishComplete(line, extra).lines.map(l => l.split("\t")[0]!).filter(v => v.startsWith("https://")) },
+  { name: "zsh", skip: !SHELL_BIN.zsh, offered: (line, extra) => run([SHELL_BIN.zsh!, "-f", ZDRIVE, scriptFile("zsh"), ...line.split(" ")], extra).out.trim().split("\n") },
+];
+const FEEDS = ["https://a.example/feed", "https://b.example/feed"];
+
+for (const { name, skip, offered } of SHARERS) {
+  const t = (title: string, fn: () => void) => test.skipIf(skip)(`${name}: ${title}`, fn, 15_000);
+
+  t("with ~/.ssh, the lookup and the digest check share one connection, named in ~/.ssh", () => {
+    rmSync(join(cache, "bubo", "checked-bubo.example.com"));
+    expect(offered("ssh -i k -p 2222 bubo.example.com posts --feed ", { HOME: SSH_HOME })).toEqual(FEEDS);
+    for (let i = 0; i < 50 && calls().length < 2; i++) Bun.sleepSync(50);
+    const [lookup, digest] = calls();
+    expect(lookup).toMatch(sharing(SSH_HOME));
+    expect(lookup).toEndWith(" -o ControlPersist=60 -i k -p 2222 bubo.example.com __complete 'posts' '--feed' '='");
+    expect(digest).toMatch(sharing(SSH_HOME));
+    expect(digest).toEndWith(" -o ControlPersist=60 -i k -p 2222 bubo.example.com __complete '--version'");
+    expect(controlPath(digest!)).toBe(controlPath(lookup!));
+  });
+  t("no ~/.ssh, a socket path over 80 characters, a blank in it, or no cksum: no sharing, and the values still come", () => {
+    for (const extra of [{ HOME: home }, { HOME: LONG_HOME }, { HOME: SPACED_HOME }, { HOME: SSH_HOME, ...NO_TIMEOUT }]) {
+      rmSync(log, { force: true });
+      expect(offered("ssh -p 2222 bubo.example.com posts --feed ", extra)).toEqual(FEEDS);
+      expect(calls()).toEqual([`${LOOKUP} -p 2222 bubo.example.com __complete 'posts' '--feed' '='`]);
+    }
+  });
+  t("each host as typed and each identity gets its own connection; the same line, the same one", () => {
+    const lines = [
+      "ssh -i k -p 2222 bubo.example.com posts --feed ",
+      "ssh -i k -p 2222 bubo.example.com posts --feed ",
+      "ssh -i k -p 2222 reader posts --feed ",
+      "ssh -i j -p 2222 bubo.example.com posts --feed ",
+    ];
+    for (const line of lines) expect(offered(line, { HOME: SSH_HOME })).toEqual(FEEDS);
+    const made = calls();
+    expect(made).toHaveLength(4);
+    for (const c of made) expect(c).toMatch(sharing(SSH_HOME));
+    const [same, again, alias, key] = made.map(controlPath);
+    expect(again).toBe(same);
+    expect(alias).not.toBe(same);
+    expect(key).not.toBe(same);
+    expect(key).not.toBe(alias);
+  });
+}

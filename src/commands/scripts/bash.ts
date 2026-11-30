@@ -1,4 +1,4 @@
-import { template, shQuote, cacheFiles, DATA_END, LOOKUP_OPTIONS, WATCHDOG, type ScriptInput } from "./common";
+import { template, shQuote, cacheFiles, DATA_END, LOOKUP_OPTIONS, SHARE_MASTER, SHARE_PERSIST, SOCKET_MAX, SOCKET_CHARS, WATCHDOG, type ScriptInput } from "./common";
 import { commandDigest } from "../script-data";
 
 // The bash completion script. Written for bash 3.2 (the macOS /bin/bash):
@@ -161,6 +161,23 @@ _bubo_timeout() {
   fi
 }
 
+# The options that share one connection among lookups with the same host and
+# options, in _bubo_cm: none unless ~/.ssh is there and the socket's path is
+# short and plain enough for ssh to create it.
+_bubo_share() {
+  local key sock
+  _bubo_cm=()
+  [ -n "\${HOME:-}" ] && [ -d "$HOME/.ssh" ] || return 0
+  command -v cksum >/dev/null 2>&1 || return 0
+  key=$(printf '%s ' "$_bubo_host" \${_bubo_opts[@]+"\${_bubo_opts[@]}"} | cksum 2>/dev/null) || return 0
+  key=\${key%%[!0123456789]*}
+  [ -n "$key" ] || return 0
+  sock=$HOME/.ssh/bubo-$key
+  [ "\${#sock}" -le ${SOCKET_MAX} ] || return 0
+  case $sock in *[!${SOCKET_CHARS}]*) return 0 ;; esac
+  _bubo_cm=(${SHARE_MASTER} -o "ControlPath=$sock" ${SHARE_PERSIST})
+}
+
 # Ask the server for the values at the cursor.
 _bubo_live() {
   local args=() i=0 out line
@@ -168,8 +185,8 @@ _bubo_live() {
     _bubo_quote "\${_bubo_rest[i]}"; args[\${#args[@]}]=$_bubo_q; i=$((i + 1))
   done
   _bubo_quote "=$_bubo_cur"; args[\${#args[@]}]=$_bubo_q
-  _bubo_timeout
-  out=$("\${_bubo_to[@]}" ssh ${LOOKUP_OPTIONS} \${_bubo_opts[@]+"\${_bubo_opts[@]}"} "$_bubo_host" __complete "\${args[@]}" 2>/dev/null </dev/null) || return 0
+  _bubo_timeout; _bubo_share
+  out=$("\${_bubo_to[@]}" ssh ${LOOKUP_OPTIONS} \${_bubo_cm[@]+"\${_bubo_cm[@]}"} \${_bubo_opts[@]+"\${_bubo_opts[@]}"} "$_bubo_host" __complete "\${args[@]}" 2>/dev/null </dev/null) || return 0
   [ -n "$out" ] || return 0
   while IFS= read -r line; do
     [ -n "$line" ] && _bubo_offer "\${line%%"$_bubo_tab"*}"
@@ -185,9 +202,9 @@ _bubo_check_digest() {
   [ -r "$dir/$_bubo_checked_file" ] && IFS= read -r last < "$dir/$_bubo_checked_file"
   [ "$last" = "$today" ] && return 0
   mkdir -p "$dir" 2>/dev/null && printf '%s\n' "$today" > "$dir/$_bubo_checked_file" 2>/dev/null || return 0
-  _bubo_timeout
+  _bubo_timeout; _bubo_share
   ( (
-    v=$("\${_bubo_to[@]}" ssh ${LOOKUP_OPTIONS} \${_bubo_opts[@]+"\${_bubo_opts[@]}"} "$_bubo_host" __complete "'--version'" 2>/dev/null </dev/null) || exit 0
+    v=$("\${_bubo_to[@]}" ssh ${LOOKUP_OPTIONS} \${_bubo_cm[@]+"\${_bubo_cm[@]}"} \${_bubo_opts[@]+"\${_bubo_opts[@]}"} "$_bubo_host" __complete "'--version'" 2>/dev/null </dev/null) || exit 0
     case $v in ''|*[!A-Za-z0-9.+-]*) exit 0 ;; esac
     printf '%s\n' "$v" > "$dir/$_bubo_digest_file.tmp" && mv -f "$dir/$_bubo_digest_file.tmp" "$dir/$_bubo_digest_file"
   ) & ) >/dev/null 2>&1

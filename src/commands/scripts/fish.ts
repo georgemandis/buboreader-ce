@@ -1,4 +1,4 @@
-import { template, fishQuote, cacheFiles, LOOKUP_OPTIONS, WATCHDOG, type ScriptInput } from "./common";
+import { template, fishQuote, cacheFiles, LOOKUP_OPTIONS, SHARE_MASTER, SHARE_PERSIST, SOCKET_MAX, SOCKET_CHARS, WATCHDOG, type ScriptInput } from "./common";
 import { commandDigest } from "../script-data";
 
 // The fish completion script, for ~/.config/fish/conf.d/ (not
@@ -112,6 +112,20 @@ function __bubo_timeout
     end
 end
 
+# The options that share one connection among lookups with the same host and
+# options, one per line: none unless ~/.ssh is there and the socket's path is
+# short and plain enough for ssh to create it.
+function __bubo_share
+    test -n "$HOME"; and test -d "$HOME/.ssh"; or return 0
+    command -q cksum; or return 0
+    set -l key (printf '%s ' $__bubo_host $__bubo_opts | command cksum 2>/dev/null | string match -r '^[0-9]+')
+    test -n "$key"; or return 0
+    set -l sock "$HOME/.ssh/bubo-$key"
+    test (string length -- $sock) -le ${SOCKET_MAX}; or return 0
+    string match -qr ${fishQuote(`^[${SOCKET_CHARS}]+$`)} -- $sock; or return 0
+    printf '%s\n' ${SHARE_MASTER} -o "ControlPath=$sock" ${SHARE_PERSIST}
+end
+
 # Ask the server for the values at the cursor.
 function __bubo_live
     set -l args
@@ -119,7 +133,8 @@ function __bubo_live
         set -a args "'"(string replace -a "'" "'\\''" -- $word)"'"
     end
     set -l to (__bubo_timeout)
-    set -l out ($to ssh ${LOOKUP_OPTIONS} $__bubo_opts $__bubo_host __complete $args 2>/dev/null </dev/null)
+    set -l cm (__bubo_share)
+    set -l out ($to ssh ${LOOKUP_OPTIONS} $cm $__bubo_opts $__bubo_host __complete $args 2>/dev/null </dev/null)
     or return 0
     test -n "$out"; or return 0
     for line in $out
@@ -145,7 +160,8 @@ function __bubo_check_digest
     mkdir -p $dir 2>/dev/null; or return 0
     printf '%s\n' $today > $dir/$__bubo_checked_file 2>/dev/null; or return 0
     set -l to (__bubo_timeout)
-    command sh -c ${fishQuote(DIGEST_CHECK)} sh $dir/$__bubo_digest_file $to ssh ${LOOKUP_OPTIONS} $__bubo_opts $__bubo_host __complete "'--version'" >/dev/null 2>&1 </dev/null &
+    set -l cm (__bubo_share)
+    command sh -c ${fishQuote(DIGEST_CHECK)} sh $dir/$__bubo_digest_file $to ssh ${LOOKUP_OPTIONS} $cm $__bubo_opts $__bubo_host __complete "'--version'" >/dev/null 2>&1 </dev/null &
     disown 2>/dev/null
 end
 
