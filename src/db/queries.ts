@@ -456,7 +456,7 @@ export function searchCandidates(db: Database, userId: string, clauses: { negate
     if (!c.field) continue;
     const field = alias[c.field] ?? c.field;
     let expr: string | null = null;
-    // SQLite's lower() folds ASCII only, so a clause with any other character is left to the matcher that runs afterwards.
+    // SQLite's lower() folds ASCII only, so a clause with any other character is left to the matcher that runs afterward.
     const text = field === "feed" ? "f.title" : field === "title" ? "fi.title" : field === "category" ? "s.category" : null;
     if (text) {
       if (!/^[\x00-\x7f]*$/.test(c.value)) continue;

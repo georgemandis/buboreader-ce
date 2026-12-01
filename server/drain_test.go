@@ -126,7 +126,7 @@ func TestDrainerSecondBeginReplacesAndCancelClears(t *testing.T) {
 	}
 	d.cancel()
 	if _, ok := d.active(); ok {
-		t.Fatal("cancelled")
+		t.Fatal("canceled")
 	}
 	sent := f.all()
 	if last := sent[len(sent)-1]; last != "7:user defined signal 2" {
@@ -152,7 +152,7 @@ func TestRunDrainCommand(t *testing.T) {
 		t.Fatal(f.all())
 	}
 	out, err = runDrainCommand([]string{"undrain"}, dir, time.Now(), f.signal)
-	if err != nil || out != "drain cancelled" {
+	if err != nil || out != "drain canceled" {
 		t.Fatalf("%q %v", out, err)
 	}
 	if _, err := readDrainFile(dir); err == nil {

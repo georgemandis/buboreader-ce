@@ -206,7 +206,7 @@ func runDrainCommand(args []string, dir string, now time.Time, signal func(int, 
 		if err := signal(pid, syscall.SIGUSR2); err != nil {
 			return "", fmt.Errorf("signal pid %d: %w", pid, err)
 		}
-		return "drain cancelled", nil
+		return "drain canceled", nil
 	}
 	return "", fmt.Errorf("unknown command %q", args[0])
 }

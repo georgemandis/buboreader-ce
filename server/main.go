@@ -135,7 +135,7 @@ func main() {
 				log.Info("drain started", "version", req.Version, "sessions", stats.active(), "deadline", req.Deadline.Format(time.RFC3339))
 			case syscall.SIGUSR2:
 				drain.cancel()
-				log.Info("drain cancelled")
+				log.Info("drain canceled")
 			}
 		}
 	}()
