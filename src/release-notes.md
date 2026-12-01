@@ -5,6 +5,10 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.29.2 — 2026-11-30
+
+- Nothing you will notice.
+
 ## 0.29.1 — 2026-11-30
 
 - The Tab completion installer (`ssh bubo completions install | sh`) handles more setups: a completion file kept as a symlink, zsh with `ZDOTDIR`, fish with `XDG_CONFIG_HOME`, and bash in the macOS Terminal.
