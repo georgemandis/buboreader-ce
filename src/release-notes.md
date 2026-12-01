@@ -5,6 +5,11 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.29.1 — 2026-11-30
+
+- The Tab completion installer (`ssh bubo completions install | sh`) handles more setups: a completion file kept as a symlink, zsh with `ZDOTDIR`, fish with `XDG_CONFIG_HOME`, and bash in the macOS Terminal.
+- A flag given a value it does not take is refused with the values it does.
+
 ## 0.29.0 — 2026-11-30
 
 - Tab completion installs in one line: `ssh bubo completions install | sh`. Add `--as <alias>` if you connect through a host alias.

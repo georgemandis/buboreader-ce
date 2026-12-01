@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { SessionContext } from "../edition/context";
-import { commandTree, findCommand, type Command, type Values } from "./registry";
+import { commandTree, findCommand, type Arg, type Command, type Values } from "./registry";
 import { valueLookups } from "./values";
 import { scriptData, commandDigest } from "./script-data";
 
@@ -32,13 +32,16 @@ function lookup(db: Database, userId: string, ctx: SessionContext, words: string
   let positionals = 0;
   let pending: Values | undefined;   // the value list of a flag awaiting its value
   let awaiting = false;
+  let argsNow: Arg[] | undefined;    // the positionals as a flag on the line has them mean (argsWhenGiven)
 
   for (let i = 0; i < before.length; i++) {
     const w = before[i]!;
     if (awaiting) { awaiting = false; pending = undefined; continue; }
     if (w.startsWith("--") || (w.startsWith("-") && w.length > 1 && command?.flags?.some(f => f.name === w))) {
-      const flag = command?.flags?.find(f => f.name === w);
-      if (flag && (flag.value !== undefined || flag.values)) { awaiting = true; pending = flag.values; }
+      const eq = w.indexOf("=");
+      const flag = command?.flags?.find(f => f.name === (eq === -1 ? w : w.slice(0, eq)));
+      if (flag?.argsWhenGiven) argsNow = flag.argsWhenGiven;
+      if (flag && eq === -1 && (flag.value !== undefined || flag.values)) { awaiting = true; pending = flag.values; }
       continue;
     }
     const sub = level.find(c => c.name === w);
@@ -53,11 +56,14 @@ function lookup(db: Database, userId: string, ctx: SessionContext, words: string
   let values: Values | undefined;
   if (awaiting) values = pending;
   else if (command && !partial.startsWith("-")) {
-    const args = command.args ?? [];
+    const args = argsNow ?? command.args ?? [];
     const arg = args[positionals] ?? (args.length && args[args.length - 1]!.repeat ? args[args.length - 1] : undefined);
     values = arg?.values;
   }
-  if (!values || !("live" in values)) return "";
+  if (!values) return "";
+  // A fixed list is the script's to offer from its data, unless a flag changed what the words mean:
+  // the script, reading the words as its data has them, asked here.
+  if (!("live" in values)) return argsNow && !awaiting ? values.filter(v => v.startsWith(partial)).join("\n") : "";
   const fn = valueLookups()[values.live];
   if (!fn) return "";
   return fn(db, userId, ctx, partial).map(c => c.description ? `${c.value}\t${c.description}` : c.value).join("\n");

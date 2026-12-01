@@ -45,7 +45,9 @@ test("a stalled feed whose probe is due is fetched with source probe", async () 
   const dbPath = join(dir, "bubo.db");
   let db = openDatabase(dbPath); q.ensureUser(db, "u");
   const f = q.addFeed(db, "u", `${base}/404`, "gone", null);
-  db.run("UPDATE feeds SET fetch_state='stalled', state_since='2026-11-01T00:00:00.000Z', failing_since='2026-10-29T00:00:00.000Z', fail_count=5, next_probe_after='2026-11-02T00:00:00.000Z' WHERE id = ?", [f]);
+  // Dates from today: a feed stalled long enough is disabled instead, so fixed dates would age out.
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  db.run("UPDATE feeds SET fetch_state='stalled', state_since=?, failing_since=?, fail_count=5, next_probe_after=? WHERE id = ?", [ago(5), ago(8), ago(4), f]);
   closeDatabase(db);
   const p = Bun.spawn(["bun", WORKER, "--db", dbPath], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
   const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);

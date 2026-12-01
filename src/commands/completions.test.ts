@@ -109,6 +109,7 @@ test("through the command line: help and completions answer", async () => {
   const db = openDatabase(":memory:");
   expect(await runCli(db, "u", ["help", "mark"])).toStartWith("Usage: mark <id>… [--unread]");
   expect(await runCli(db, "u", ["help", "nope"])).toEqual({ denied: "No such command: nope" });
-  expect(await runCli(db, "u", ["completions", "tcsh"])).toEqual({ denied: "Unknown shell: tcsh. Shells: zsh, fish, bash" });
+  expect(await runCli(db, "u", ["completions", "tcsh"])).toEqual({ denied: "shell is one of: zsh, fish, bash\nUsage: completions [shell] [--as <alias>]" });
+  expect(await runCli(db, "u", ["completions", "install", "tcsh"])).toEqual({ denied: "shell is one of: zsh, fish, bash\nUsage: completions install [shell] [--as <alias>]" });
   expect(await runCli(db, "u", ["completions", "bash"])).toContain("complete ");
 });

@@ -9,16 +9,17 @@ import type { ScriptInput } from "./scripts/common";
 import { fishScript } from "./scripts/fish";
 import { zshScript } from "./scripts/zsh";
 import { bashScript } from "./scripts/bash";
-import { installScript } from "./scripts/install";
+import { installScript, type Place } from "./scripts/install";
 
 // `completions <shell>`: a Tab-completion script for ssh, carrying the
 // commands this key can see. `completions install [shell]`: a script for sh
 // that writes that script into place.
 
-const SHELLS: Record<string, { script: (i: ScriptInput) => string; file: string; rc?: string }> = {
-  zsh: { script: zshScript, file: "~/.bubo-completion.zsh", rc: "~/.zshrc" },
-  fish: { script: fishScript, file: "~/.config/fish/conf.d/bubo.fish" },
-  bash: { script: bashScript, file: "~/.bubo-completion.bash", rc: "~/.bashrc" },
+/** `file` is where the installer puts the script, and `home` the same place as the manual line writes it. */
+const SHELLS: Record<string, { script: (i: ScriptInput) => string; file: Place; home: string; rc?: Place }> = {
+  zsh: { script: zshScript, file: { base: "home", path: ".bubo-completion.zsh" }, home: "~/.bubo-completion.zsh", rc: { base: "zdotdir", path: ".zshrc" } },
+  fish: { script: fishScript, file: { base: "config", path: "fish/conf.d/bubo.fish" }, home: "~/.config/fish/conf.d/bubo.fish" },
+  bash: { script: bashScript, file: { base: "home", path: ".bubo-completion.bash" }, home: "~/.bubo-completion.bash", rc: { base: "home", path: ".bashrc" } },
 };
 
 function installText(connect: string): string {
@@ -63,8 +64,8 @@ export function cmdCompletions(ctx: SessionContext, { shell, install = false, al
   });
   if (!install) return scriptFor(shell!);
   const targets = (shell === undefined ? Object.keys(SHELLS) : [shell]).map(name => {
-    const { file, rc } = SHELLS[name]!;
-    return { shell: name, script: scriptFor(name), file, rc: rc ? { file: rc, line: `source ${file}` } : undefined };
+    const { file, home, rc } = SHELLS[name]!;
+    return { shell: name, script: scriptFor(name), file, rc: rc ? { file: rc, line: `source ${home}`, macLogin: name === "bash" } : undefined };
   });
   return installScript(targets, `${connectLine} completions install${as}`, `${connectLine} completions install zsh${as}`);
 }

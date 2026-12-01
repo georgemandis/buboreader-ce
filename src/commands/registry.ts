@@ -10,10 +10,17 @@ export interface Candidate { value: string; description?: string }
 export type ValueLookup = (db: Database, userId: string, ctx: SessionContext, partial: string) => Candidate[];
 /** A fixed list, or the name of a live lookup. */
 export type Values = readonly string[] | { live: string };
-export interface Arg { name: string; optional?: boolean; repeat?: boolean; values?: Values }
+/** A fixed list of `values` is the whole set: the parser refuses any other word (parse.ts), unless
+ *  `suggestOnly` marks it as what Tab offers, with the handler taking other words too. A live lookup is never checked. */
+export interface Arg { name: string; optional?: boolean; repeat?: boolean; values?: Values; suggestOnly?: boolean }
 /** `name` includes the dashes ("--feed"). A flag takes a value when `value` or `values` is set.
- *  `repeat`: may be given more than once; every value is kept, in order. */
-export interface Flag { name: string; value?: string; values?: Values; summary?: string; repeat?: boolean }
+ *  `repeat`: may be given more than once; every value is kept, in order. `values` and `suggestOnly` as for Arg. */
+export interface Flag {
+  name: string; value?: string; values?: Values; suggestOnly?: boolean; summary?: string; repeat?: boolean;
+  /** With this flag on the line, the command's positionals mean these instead (bulk mode: `--from -`).
+   *  Tab reads them (complete.ts); the handler reads its words itself. */
+  argsWhenGiven?: Arg[];
+}
 
 /** One command as the dispatcher hands it to its handler, the words already parsed (parse.ts). */
 export interface Invocation {

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -80,13 +82,15 @@ func TestTerminalSize(t *testing.T) {
 	}
 }
 
-// refusedSession records what a refusal wrote and how it ended the session.
+// refusedSession records what a refusal wrote, where, and how it ended the session.
 type refusedSession struct {
 	out    strings.Builder
+	err    bytes.Buffer
 	exited []int
 }
 
 func (r *refusedSession) Write(p []byte) (int, error) { return r.out.Write(p) }
+func (r *refusedSession) Stderr() io.ReadWriter       { return &r.err }
 func (r *refusedSession) Exit(code int) error         { r.exited = append(r.exited, code); return nil }
 
 func TestRefuseIsSilentForATabPress(t *testing.T) {
@@ -94,23 +98,38 @@ func TestRefuseIsSilentForATabPress(t *testing.T) {
 	// no line at all (it would become a completion candidate) and exits 0.
 	r := &refusedSession{}
 	refuse(r, []string{"__complete", "posts", "--feed", "="}, "Bubo is full right now. Please try again in a few minutes.")
-	if r.out.String() != "" {
-		t.Errorf("a Tab press was answered with %q", r.out.String())
+	if r.out.String() != "" || r.err.String() != "" {
+		t.Errorf("a Tab press was answered with %q / %q", r.out.String(), r.err.String())
 	}
 	if len(r.exited) != 1 || r.exited[0] != 0 {
 		t.Errorf("a Tab press exited with %v, want [0]", r.exited)
 	}
 }
 
-func TestRefuseAnswersEverythingElseAsBefore(t *testing.T) {
-	for _, args := range [][]string{{"posts"}, {}, {"--db", "__complete"}} {
+func TestRefuseSendsACommandsRefusalToStderr(t *testing.T) {
+	// `ssh host completions install | sh` must never feed a refusal to sh.
+	for _, args := range [][]string{{"posts"}, {"completions", "install"}, {"--db", "__complete"}} {
 		r := &refusedSession{}
 		refuse(r, args, "Bubo is full right now. Please try again in a few minutes.")
-		if r.out.String() != "Bubo is full right now. Please try again in a few minutes.\n" {
-			t.Errorf("refuse(%v) wrote %q", args, r.out.String())
+		if r.out.String() != "" {
+			t.Errorf("refuse(%v) wrote %q on stdout", args, r.out.String())
 		}
-		if len(r.exited) != 0 {
-			t.Errorf("refuse(%v) exited %v; the session used to end on its own", args, r.exited)
+		if r.err.String() != "Bubo is full right now. Please try again in a few minutes.\n" {
+			t.Errorf("refuse(%v) wrote %q on stderr", args, r.err.String())
 		}
+		if len(r.exited) != 1 || r.exited[0] != 1 {
+			t.Errorf("refuse(%v) exited %v, want [1]", args, r.exited)
+		}
+	}
+}
+
+func TestRefuseAnswersAnInteractiveSessionAsBefore(t *testing.T) {
+	r := &refusedSession{}
+	refuse(r, nil, "Bubo is full right now. Please try again in a few minutes.")
+	if r.out.String() != "Bubo is full right now. Please try again in a few minutes.\n" || r.err.String() != "" {
+		t.Errorf("an interactive session got %q / %q", r.out.String(), r.err.String())
+	}
+	if len(r.exited) != 0 {
+		t.Errorf("an interactive session exited %v; it used to end on its own", r.exited)
 	}
 }

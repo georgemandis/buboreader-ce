@@ -251,15 +251,23 @@ func isCompletion(cmdArgs []string) bool {
 // refusalSession is the part of a session a refusal touches.
 type refusalSession interface {
 	io.Writer
+	Stderr() io.ReadWriter
 	Exit(code int) error
 }
 
 // refuse turns a session away before its command runs. A Tab press gets
 // nothing at all, on stdout or stderr, and exits 0: any line would become a
-// completion candidate. Every other session gets line, as it always has.
+// completion candidate. Any other command gets line on stderr and exits 1, so
+// a refusal never reaches whatever reads its output (`… completions install | sh`).
+// An interactive session gets line on its terminal, as it always has.
 func refuse(s refusalSession, cmdArgs []string, line string) {
 	if isCompletion(cmdArgs) {
 		s.Exit(0)
+		return
+	}
+	if len(cmdArgs) > 0 {
+		fmt.Fprintln(s.Stderr(), line)
+		s.Exit(1)
 		return
 	}
 	fmt.Fprintln(s, line)
@@ -321,17 +329,28 @@ func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
 	// Exit the SSH session with the child's status so the client disconnects
 	// cleanly once the command finishes. Reached only after the stdout copy
 	// above has fully drained.
-	if err := cmd.Wait(); err != nil {
+	err = cmd.Wait()
+	code, refused := childExit(err)
+	if refused {
+		log.Info("command refused", "command", loggedCommand(cmdArgs))
+	} else if err != nil {
 		log.Error("CLI command failed", "error", err, "command", loggedCommand(cmdArgs))
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			s.Exit(exitErr.ExitCode())
-			return
-		}
-		s.Exit(1)
-		return
 	}
-	s.Exit(0)
+	s.Exit(code)
+}
+
+// childExit is the status a command's session exits with, and whether the
+// command refused (exit 1: the reader's mistake, a line on stderr, not the
+// server's). Any other status, a signal, or a failure to wait is an error.
+func childExit(err error) (code int, refused bool) {
+	if err == nil {
+		return 0, false
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.ExitCode(), exitErr.ExitCode() == 1
+	}
+	return 1, false
 }
 
 // commandReadsStdin reports whether the subcommand consumes piped stdin. Keep in

@@ -1,7 +1,7 @@
 import type { SessionContext } from "../edition/context";
 import type { Denied } from "../edition/commands";
 import { remoteCommand } from "../edition/identity";
-import { commandTree, findCommand, type Command, type Invocation } from "./registry";
+import { commandTree, findCommand, type Command, type Flag, type Invocation } from "./registry";
 import { runnableCommands } from "./runnable";
 
 // `help`: the command tree, read aloud.
@@ -17,9 +17,15 @@ export function usageLine(path: string[], c: Command): string {
   }
   for (const f of c.flags ?? []) {
     const takesValue = f.value !== undefined || f.values !== undefined;
-    parts.push(takesValue ? `[${f.name} <${f.value ?? "value"}>]` : `[${f.name}]`);
+    parts.push(takesValue ? `[${f.name} ${valueShown(f)}]` : `[${f.name}]`);
   }
   return parts.join(" ");
+}
+
+/** A flag's value as usage and help show it: <placeholder>, or the word itself when a fixed list of one is all it takes. */
+function valueShown(f: Flag): string {
+  const only = f.value === undefined && Array.isArray(f.values) && f.values.length === 1 ? f.values[0] : undefined;
+  return only ?? `<${f.value ?? "value"}>`;
 }
 
 /** Rows of name and summary, the names padded to one width. */
@@ -39,7 +45,7 @@ export function cmdHelp(ctx: SessionContext, args: string[]): string | Denied {
   const out = [usageLine(args, c), c.summary];
   if (c.flags?.length) {
     out.push("", "Flags:");
-    out.push(...table(c.flags.map(f => [f.value !== undefined || f.values ? `${f.name} <${f.value ?? "value"}>` : f.name, f.summary ?? ""])).map(l => `  ${l}`));
+    out.push(...table(c.flags.map(f => [f.value !== undefined || f.values ? `${f.name} ${valueShown(f)}` : f.name, f.summary ?? ""])).map(l => `  ${l}`));
   }
   if (c.subcommands?.length) {
     out.push("", "Commands:");

@@ -1,5 +1,5 @@
 import { test, expect, beforeEach, afterAll } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, realpathSync, symlinkSync } from "fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, realpathSync, symlinkSync, lstatSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { LOCAL_CONTEXT } from "../edition/context";
@@ -640,10 +640,21 @@ const filesUnder = (root: string): string[] => {
   return p.stdout.toString().split("\n").filter(Boolean).map(f => f.slice(root.length + 1)).sort();
 };
 
+/** A directory holding a fake `uname` that prints `name`, put first on PATH so the installer sees that system. */
+const unameDir = (name: string) => {
+  const d = join(dir, `uname-${name}`);
+  if (!existsSync(d)) {
+    mkdirSync(d);
+    writeFileSync(join(d, "uname"), `#!/bin/sh\necho ${name}\n`);
+    chmodSync(join(d, "uname"), 0o755);
+  }
+  return d;
+};
+
 for (const sh of SHS) {
   const fresh = () => realpathSync(mkdtempSync(join(dir, "install-")));
-  const install = (h: string, text: string, extra: Record<string, string> = {}) => {
-    const p = Bun.spawnSync([sh], { cwd: dir, env: { PATH: process.env.PATH!, HOME: h, ...extra }, stdin: Buffer.from(text), stdout: "pipe", stderr: "pipe" });
+  const install = (h: string, text: string, extra: Record<string, string> = {}, system = "Linux") => {
+    const p = Bun.spawnSync([sh], { cwd: dir, env: { PATH: `${unameDir(system)}:${process.env.PATH!}`, HOME: h, ...extra }, stdin: Buffer.from(text), stdout: "pipe", stderr: "pipe" });
     return { out: p.stdout.toString(), err: p.stderr.toString(), code: p.exitCode };
   };
   const t = (name: string, fn: () => void) => test(`installer, ${sh}: ${name}`, fn, 15_000);
@@ -656,7 +667,7 @@ for (const sh of SHS) {
         const r = install(h, installer(), { SHELL: `/usr/local/bin/${shell}` });
         expect(r.err).toBe("");
         expect(r.code).toBe(0);
-        expect(r.out).toContain(`Wrote ~/${place.file}`);
+        expect(r.out).toBe(`Wrote ~/${place.file}${place.rc ? ` and added it to ~/${place.rc}` : ""}.\nOpen a new terminal to use it.\n`);
         expect(r.out).toContain("Open a new terminal");
       }
       expect(readFileSync(join(h, place.file), "utf8")).toBe(script(shell));
@@ -688,6 +699,84 @@ for (const sh of SHS) {
     }
     expect(filesUnder(h)).toEqual([]);
   });
+  t("a destination that is a symlink stays one, and the file it points to gets the script", () => {
+    const h = fresh();
+    mkdirSync(join(h, "dotfiles"));
+    writeFileSync(join(h, "dotfiles/bubo.zsh"), "# the old one\n");
+    symlinkSync(join(h, "dotfiles/bubo.zsh"), join(h, ".bubo-completion.zsh"));
+    const r = install(h, installer(["zsh"]));
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(lstatSync(join(h, ".bubo-completion.zsh")).isSymbolicLink()).toBe(true);
+    expect(readFileSync(join(h, "dotfiles/bubo.zsh"), "utf8")).toBe(script("zsh"));
+    expect(filesUnder(h)).toEqual([".zshrc", "dotfiles/bubo.zsh"]);
+  });
+  t("zsh: the source line goes in $ZDOTDIR/.zshrc; the script stays in $HOME", () => {
+    const h = fresh();
+    mkdirSync(join(h, ".zsh"));
+    const r = install(h, installer(["zsh"]), { ZDOTDIR: join(h, ".zsh") });
+    expect(r.err).toBe("");
+    expect(r.out).toBe("Wrote ~/.bubo-completion.zsh and added it to ~/.zsh/.zshrc.\nOpen a new terminal to use it.\n");
+    expect(readFileSync(join(h, ".zsh/.zshrc"), "utf8")).toBe("source ~/.bubo-completion.zsh\n");
+    expect(filesUnder(h)).toEqual([".bubo-completion.zsh", ".zsh/.zshrc"]);
+  });
+  t("fish: the script goes under $XDG_CONFIG_HOME, named in full when it is outside $HOME", () => {
+    const h = fresh();
+    let r = install(h, installer(["fish"]), { XDG_CONFIG_HOME: join(h, "cfg") });
+    expect(r.out).toBe("Wrote ~/cfg/fish/conf.d/bubo.fish.\nOpen a new terminal to use it.\n");
+    expect(readFileSync(join(h, "cfg/fish/conf.d/bubo.fish"), "utf8")).toBe(script("fish"));
+    const elsewhere = fresh();
+    r = install(h, installer(["fish"]), { XDG_CONFIG_HOME: elsewhere });
+    expect(r.out).toBe(`Wrote ${elsewhere}/fish/conf.d/bubo.fish.\nOpen a new terminal to use it.\n`);
+    expect(filesUnder(h)).toEqual(["cfg/fish/conf.d/bubo.fish"]);
+    expect(filesUnder(elsewhere)).toEqual(["fish/conf.d/bubo.fish"]);
+  });
+  t("bash on macOS: with no login file, ~/.bash_profile is made with the line too, once", () => {
+    const h = fresh();
+    for (let i = 0; i < 2; i++) {
+      const r = install(h, installer(["bash"]), {}, "Darwin");
+      expect(r.err).toBe("");
+      expect(r.out).toBe("Wrote ~/.bubo-completion.bash and added it to ~/.bashrc and ~/.bash_profile.\nOpen a new terminal to use it.\n");
+    }
+    expect(readFileSync(join(h, ".bashrc"), "utf8")).toBe("source ~/.bubo-completion.bash\n");
+    expect(readFileSync(join(h, ".bash_profile"), "utf8")).toBe("source ~/.bubo-completion.bash\n");
+    expect(filesUnder(h)).toEqual([".bash_profile", ".bashrc", ".bubo-completion.bash"]);
+  });
+  t("bash on macOS: the first login file that exists gets the line, unless it reads ~/.bashrc", () => {
+    // ~/.bash_login before ~/.profile, with no ~/.bash_profile
+    let h = fresh();
+    writeFileSync(join(h, ".bash_login"), "export A=1");
+    writeFileSync(join(h, ".profile"), "export B=1\n");
+    let r = install(h, installer(["bash"]), {}, "Darwin");
+    expect(r.out).toBe("Wrote ~/.bubo-completion.bash and added it to ~/.bashrc and ~/.bash_login.\nOpen a new terminal to use it.\n");
+    expect(readFileSync(join(h, ".bash_login"), "utf8")).toBe("export A=1\nsource ~/.bubo-completion.bash\n");
+    expect(readFileSync(join(h, ".profile"), "utf8")).toBe("export B=1\n");
+    expect(existsSync(join(h, ".bash_profile"))).toBe(false);
+    // only ~/.profile
+    h = fresh();
+    writeFileSync(join(h, ".profile"), "export B=1\n");
+    r = install(h, installer(["bash"]), {}, "Darwin");
+    expect(r.out).toBe("Wrote ~/.bubo-completion.bash and added it to ~/.bashrc and ~/.profile.\nOpen a new terminal to use it.\n");
+    expect(readFileSync(join(h, ".profile"), "utf8")).toBe("export B=1\n[ -z \"${BASH_VERSION:-}\" ] || source ~/.bubo-completion.bash\n");
+    expect(existsSync(join(h, ".bash_profile"))).toBe(false);
+    // a ~/.bash_profile that reads ~/.bashrc is left alone, and ~/.profile after it is not looked at
+    h = fresh();
+    const reads = "[ -f ~/.bashrc ] && . ~/.bashrc\n";
+    writeFileSync(join(h, ".bash_profile"), reads);
+    writeFileSync(join(h, ".profile"), "export B=1\n");
+    r = install(h, installer(["bash"]), {}, "Darwin");
+    expect(r.out).toBe("Wrote ~/.bubo-completion.bash and added it to ~/.bashrc.\nOpen a new terminal to use it.\n");
+    expect(readFileSync(join(h, ".bash_profile"), "utf8")).toBe(reads);
+    expect(readFileSync(join(h, ".profile"), "utf8")).toBe("export B=1\n");
+  });
+  t("bash elsewhere: no login file is touched", () => {
+    const h = fresh();
+    writeFileSync(join(h, ".profile"), "export B=1\n");
+    const r = install(h, installer(["bash"]));
+    expect(r.out).toBe("Wrote ~/.bubo-completion.bash and added it to ~/.bashrc.\nOpen a new terminal to use it.\n");
+    expect(filesUnder(h)).toEqual([".bashrc", ".bubo-completion.bash", ".profile"]);
+    expect(readFileSync(join(h, ".profile"), "utf8")).toBe("export B=1\n");
+  });
   t("a copy cut short anywhere, or nothing at all, writes nothing and leaves an installed script alone", () => {
     const h = fresh();
     mkdirSync(join(h, ".config/fish/conf.d"), { recursive: true });
@@ -696,7 +785,7 @@ for (const sh of SHS) {
     const cuts = [0, 1, 40, 500, ...Array.from({ length: 12 }, (_, i) => Math.floor(full.length * (i + 1) / 13)), full.length - 30, full.length - 5, full.length - 2];
     for (const shell of ["zsh", "fish", "bash"]) {
       for (const cut of cuts) {
-        const r = install(h, full.slice(0, cut), { SHELL: `/bin/${shell}` });
+        const r = install(h, full.slice(0, cut), { SHELL: `/bin/${shell}` }, "Darwin");
         expect(r.out).toBe("");
         expect(filesUnder(h)).toEqual([".config/fish/conf.d/bubo.fish"]);
         expect(readFileSync(join(h, ".config/fish/conf.d/bubo.fish"), "utf8")).toBe("# the installed one\n");
@@ -710,7 +799,7 @@ test("the installer's heredoc marker is never a line of the script it carries", 
   const marker = /<<'([A-Z_]+)'/.exec(text)![1]!;
   expect(script("zsh").split("\n")).not.toContain(marker);
   // A script holding the usual marker gets a longer one.
-  const odd = installScript([{ shell: "fish", script: "echo a\nBUBO_SCRIPT_END\necho b\n", file: "~/x.fish" }], "r", "f");
+  const odd = installScript([{ shell: "fish", script: "echo a\nBUBO_SCRIPT_END\necho b\n", file: { base: "home", path: "x.fish" } }], "r", "f");
   const h = realpathSync(mkdtempSync(join(dir, "install-")));
   const p = Bun.spawnSync(["sh"], { env: { PATH: process.env.PATH!, HOME: h, SHELL: "/bin/fish" }, stdin: Buffer.from(odd) });
   expect(p.exitCode).toBe(0);

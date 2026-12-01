@@ -98,3 +98,25 @@ test("usageRefusal: the reason, the usage line, the hint, one per line", () => {
   expect(usageRefusal(["remove"], { ...remove, hint: "See: list" }, "")).toEqual({ denied: "Usage: remove <url>\nSee: list" });
   expect(usageRefusal(["keys", "remove"], { ...remove, hint: "See: keys" }, "Unknown flag: --x")).toEqual({ denied: "Unknown flag: --x\nUsage: keys remove <url>\nSee: keys" });
 });
+
+test("a fixed list of values is a closed set: anything else is refused, naming the list", () => {
+  const pick: Command = { name: "pick", summary: "s",
+    args: [{ name: "shell", optional: true, values: ["zsh", "fish", "bash"] }, { name: "word", optional: true, repeat: true, values: ["a", "b"] }],
+    flags: [{ name: "--window", values: ["today", "week"] }, { name: "--from", values: ["-"] }, { name: "--feed", value: "name", values: { live: "feedUrls" } }] };
+  expect(parseWords(pick, ["zsh", "a", "b", "--window=week", "--from", "-"])).toEqual({ args: ["zsh", "a", "b"], flags: { "--window": "week", "--from": "-" } });
+  expect(parseWords(pick, [])).toEqual({ args: [], flags: {} });                                   // an optional one may be left out
+  expect(parseWords(pick, ["--window", "year"])).toEqual({ error: "--window takes one of: today, week" });
+  expect(parseWords(pick, ["--window=year"])).toEqual({ error: "--window takes one of: today, week" });
+  expect(parseWords(pick, ["--from", "names.txt"])).toEqual({ error: "--from takes -" });         // a list of one names it alone
+  expect(parseWords(pick, ["tcsh"])).toEqual({ error: "shell is one of: zsh, fish, bash" });
+  expect(parseWords(pick, ["zsh", "a", "c"])).toEqual({ error: "word is one of: a, b" });          // every word of a repeating one
+  expect(parseWords(pick, ["--", "tcsh"])).toEqual({ error: "shell is one of: zsh, fish, bash" });
+  // A live lookup's values are never checked: they are suggestions, as of the moment.
+  expect(parseWords(pick, ["--feed", "anything"])).toEqual({ args: [], flags: { "--feed": "anything" } });
+});
+
+test("a list marked suggestOnly is Tab's suggestions, not a rule", () => {
+  const set: Command = { name: "set", summary: "s",
+    args: [{ name: "standing", optional: true, values: ["comp", "free"], suggestOnly: true }], flags: [{ name: "--sort", values: ["seen"], suggestOnly: true }] };
+  expect(parseWords(set, ["block", "--sort", "joined"])).toEqual({ args: ["block"], flags: { "--sort": "joined" } });
+});
