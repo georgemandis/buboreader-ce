@@ -10,6 +10,8 @@ const values = (v: Values | undefined): string =>
 /** One line per command, flag and argument, tab-separated: path, kind, name, values, summary.
  *  path   = the parent commands joined by spaces ("" at the top; "completions" for its subcommand install)
  *  kind   = "c" command | "f" flag | "a" argument (in order)
+ *         | "w" a flag that changes what the arguments are (registry.ts, argsWhenGiven): with it on
+ *           the line, they are the "a" rows under the path "<path> <flag>" (none: no arguments)
  *  values = ""  (a command; a flag without a value; a free-text argument)
  *         | "=" (a flag that takes free text)
  *         | "@" (ask the server)
@@ -25,6 +27,11 @@ export function scriptData(tree: Command[]): string {
       for (const f of c.flags ?? []) {
         const v = f.values ? values(f.values) : f.value !== undefined ? "=" : "";
         lines.push([here, "f", f.name, v, f.summary ?? ""].join("\t"));
+      }
+      for (const f of c.flags ?? []) {
+        if (!f.argsWhenGiven) continue;
+        lines.push([here, "w", f.name, "", ""].join("\t"));
+        for (const a of f.argsWhenGiven) lines.push([`${here} ${f.name}`, "a", a.name, values(a.values), a.repeat ? "repeat" : ""].join("\t"));
       }
       for (const a of c.args ?? []) lines.push([here, "a", a.name, values(a.values), a.repeat ? "repeat" : ""].join("\t"));
       walk(c.subcommands ?? [], [...path, c.name]);

@@ -18,7 +18,7 @@ export interface Arg { name: string; optional?: boolean; repeat?: boolean; value
 export interface Flag {
   name: string; value?: string; values?: Values; suggestOnly?: boolean; summary?: string; repeat?: boolean;
   /** With this flag on the line, the command's positionals mean these instead (bulk mode: `--from -`).
-   *  Tab reads them (complete.ts); the handler reads its words itself. */
+   *  Tab reads them (complete.ts, and the shell scripts from their data: script-data.ts); the handler reads its words itself. */
   argsWhenGiven?: Arg[];
 }
 

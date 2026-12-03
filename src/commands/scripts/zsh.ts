@@ -174,13 +174,18 @@ _bubo_values() {
 # in _bubo_out/_bubo_desc as "name -- summary", fixed values in _bubo_fixed.
 _bubo_candidates() {
   emulate -L zsh
-  local cmdpath='' word pending='' command=0 positionals=0 awaiting=0 n
+  local cmdpath='' argpath='' word pending='' command=0 positionals=0 awaiting=0 n
   for word in "\${_bubo_rest[@]}"; do
     if (( awaiting )); then awaiting=0; continue; fi
     _bubo_rn=()
     (( command )) && [[ $word == -?* ]] && _bubo_rows "$cmdpath" f "$word"
     if [[ $word == --* ]] || (( \${#_bubo_rn} )); then
       if (( \${#_bubo_rn} )) && [[ -n \${_bubo_rv[1]} ]]; then awaiting=1; pending=\${_bubo_rv[1]}; fi
+      # A flag that changes what the arguments are: from here on they are the ones listed under it.
+      if (( command )); then
+        _bubo_rows "$cmdpath" w "\${word%%=*}"
+        (( \${#_bubo_rn} )) && argpath="$cmdpath \${word%%=*}"
+      fi
       continue
     fi
     if (( positionals == 0 )); then
@@ -203,7 +208,7 @@ _bubo_candidates() {
     _bubo_names=("\${_bubo_rn[@]}") _bubo_summaries=("\${_bubo_rs[@]}")
   fi
   if (( command )); then
-    _bubo_rows "$cmdpath" a
+    _bubo_rows "\${argpath:-$cmdpath}" a
     n=\${#_bubo_rn}
     if (( positionals < n )); then _bubo_values "\${_bubo_rv[positionals+1]}"
     elif (( n )) && [[ \${_bubo_rs[n]} == repeat ]]; then _bubo_values "\${_bubo_rv[n]}"

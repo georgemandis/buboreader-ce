@@ -34,5 +34,6 @@ export function authRefusal(url: string): string {
 
 /** Thrown by the store when asked to keep such a URL, whoever asks. */
 export class AuthenticatedFeedError extends Error {
+  readonly readerMistake = true;   // words for the reader, not a fault (command-exit.ts)
   constructor(url: string) { super(authRefusal(url)); this.name = "AuthenticatedFeedError"; }
 }

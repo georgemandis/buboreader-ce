@@ -62,7 +62,8 @@ function lookup(db: Database, userId: string, ctx: SessionContext, words: string
   }
   if (!values) return "";
   // A fixed list is the script's to offer from its data, unless a flag changed what the words mean:
-  // the script, reading the words as its data has them, asked here.
+  // a script from before its data said so (the "w" rows, script-data.ts) read the words as the
+  // command's own and asked here for a live value.
   if (!("live" in values)) return argsNow && !awaiting ? values.filter(v => v.startsWith(partial)).join("\n") : "";
   const fn = valueLookups()[values.live];
   if (!fn) return "";

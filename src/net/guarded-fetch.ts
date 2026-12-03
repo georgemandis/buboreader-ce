@@ -14,6 +14,8 @@ import { isIP } from "net";
 // connecting to the checked address itself, which fetch() does not offer.
 
 export class NotPublicError extends Error {
+  /** Words for the reader, not a fault: a command that throws it exits 1 (command-exit.ts). */
+  readonly readerMistake = true;
   constructor(public readonly url: string) {
     super("That address is not on the public internet, so Bubo will not fetch it.");
     this.name = "NotPublicError";

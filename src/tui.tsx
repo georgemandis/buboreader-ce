@@ -12,6 +12,7 @@ import { MOUSE_OFF } from "./input/mouse";
 import { exitLines, updateNotice, startupNotice } from "./drain";
 import { renderOptions } from "./render-options";
 import { installCrashGuard } from "./crash";
+import { commandFailure } from "./command-exit";
 import { remoteCommand } from "./edition/identity";
 import { LOCAL_CONTEXT, onOwnMachine, startedBySshServer } from "./edition/context";
 import { VERSION } from "./version";
@@ -56,9 +57,11 @@ if (positionals.length > 0) {
     closeDatabase(db);
     process.exit(0);
   } catch (err: unknown) {
-    process.stderr.write(`Error: ${err instanceof Error ? err.message : String(err)}\n`);
+    // The reader's mistake exits 1, anything unexpected 2: the server logs them differently (command-exit.ts).
+    const { line, code } = commandFailure(err);
+    process.stderr.write(line);
     closeDatabase(db);
-    process.exit(1);
+    process.exit(code);
   }
 }
 

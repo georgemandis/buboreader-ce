@@ -108,9 +108,11 @@ _bubo_install() {
     return 1
   fi
 
-  # Add line $2 to file $1, unless it is there already.
+  # Add line $2 to file $1, unless it is there already. The file's folder
+  # (a $ZDOTDIR not made yet, say) is made first.
   _bubo_rc() {
     if [ -f "$1" ] && grep -qxF -- "$2" "$1"; then return 0; fi
+    mkdir -p "\${1%/*}" || return 1
     if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then printf '\\n' >> "$1" || return 1; fi
     printf '%s\\n' "$2" >> "$1"
   }

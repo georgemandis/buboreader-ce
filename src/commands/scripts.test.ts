@@ -5,7 +5,7 @@ import { join } from "path";
 import { LOCAL_CONTEXT } from "../edition/context";
 import { cmdCompletions } from "./completions";
 import { scriptData, commandDigest } from "./script-data";
-import { commandTree } from "./registry";
+import { commandTree, type Command } from "./registry";
 import { bashScript } from "./scripts/bash";
 import { fishScript } from "./scripts/fish";
 import { zshScript } from "./scripts/zsh";
@@ -623,6 +623,61 @@ for (const { name, skip, offered } of SHARERS) {
   });
 }
 
+// ── a flag that changes what the words after the command mean ─────────
+
+// Admin bulk mode in miniature: with --from - on the line every <who> comes from
+// stdin, so set's first word is the standing and the rest are the note, and
+// comp takes note words only. Each script must read that from its data, not
+// offer the standings (or ask the server for a <who>) where a note word goes.
+const NOTE_WORDS = { name: "note", optional: true, repeat: true };
+const STANDINGS = { name: "standing", optional: true, values: ["comp", "free", "blocked"] };
+const BULK_TREE: Command[] = [
+  { name: "set", summary: "set a standing", args: [{ name: "who", optional: true, values: { live: "who" } }, STANDINGS, NOTE_WORDS],
+    flags: [{ name: "--from", values: ["-"], summary: "one <who> per stdin line", argsWhenGiven: [STANDINGS, NOTE_WORDS] }] },
+  { name: "comp", summary: "comp an account", args: [{ name: "who", optional: true, values: { live: "who" } }, NOTE_WORDS],
+    flags: [{ name: "--from", values: ["-"], summary: "one <who> per stdin line", argsWhenGiven: [NOTE_WORDS] }] },
+];
+const BULK_INPUT = { data: scriptData(BULK_TREE), connect: { hosts: ["bubo.example.com"], port: "2222" }, installLine: "x" };
+/** The line typed, and what Tab offers there (the server is never asked). */
+const BULK_CASES: [string, string[]][] = [
+  ["set alice ", ["comp", "free", "blocked"]],
+  ["set --from - ", ["comp", "free", "blocked"]],
+  ["set --from - comp ", []],
+  ["set --from - comp pals ", []],
+  ["set --from=- comp ", []],
+  ["set comp --from - ", []],
+  ["comp --from - ", []],
+  ["comp --from - pals ", []],
+];
+// The zsh completion function called directly, compadd printing every candidate it is given.
+const ZWORDS = join(dir, "zwords.zsh");
+writeFileSync(ZWORDS, `compdef() { : }\nsource $1; shift\ncompadd() { while (( $# )) && [[ $1 != -- ]]; do shift; done; shift; local a; for a in "$@"; do print -r -- $a; done }\n_ssh() { : }\nwords=("$@"); CURRENT=$#; PREFIX=\${words[CURRENT]}\n_bubo_ssh\n`);
+const BULK_SHELLS: { name: string; skip: boolean; offered: (line: string) => string[] }[] = [
+  ...BASHES.map(bash => ({
+    name: `bash ${new TextDecoder().decode(Bun.spawnSync([bash, "-c", "echo $BASH_VERSION"]).stdout).trim()}`,
+    skip: false,
+    offered: (line: string) => { const path = join(dir, "bulk.bash"); writeFileSync(path, bashScript(BULK_INPUT)); return bashComplete(bash, line, {}, path).replies; },
+  })),
+  { name: "fish", skip: !SHELL_BIN.fish, offered: (line: string) => {
+    const path = join(dir, "bulk.fish"), none = join(dir, "none.fish");
+    writeFileSync(path, fishScript(BULK_INPUT)); writeFileSync(none, "");
+    const got = fishComplete(line, {}, path).lines;
+    const own = fishStepsAside() ? new Set<string>() : new Set(fishComplete(line, {}, none).lines);   // before fish 3.6, fish's own follow Bubo's
+    return got.filter(l => !own.has(l)).map(l => l.split("\t")[0]!);
+  } },
+  { name: "zsh", skip: !SHELL_BIN.zsh, offered: (line: string) => {
+    const path = join(dir, "bulk.zsh"); writeFileSync(path, zshScript(BULK_INPUT));
+    const out = run([SHELL_BIN.zsh!, "-f", ZWORDS, path, ...line.split(" ")]).out;
+    return out === "" ? [] : out.trimEnd().split("\n");
+  } },
+];
+for (const { name, skip, offered } of BULK_SHELLS) {
+  test.skipIf(skip)(`${name}: with a flag that changes the words, Tab offers what they now mean, from the data`, () => {
+    for (const [line, want] of BULK_CASES) expect([line, offered(`ssh -p 2222 bubo.example.com ${line}`)]).toEqual([line, want]);
+    expect(calls()).toEqual([]);
+  }, 15_000);
+}
+
 // ── the installer, `completions install | sh` ───────────────────────────
 
 /** sh as the system has it, and dash where it is installed (Debian's sh). */
@@ -719,6 +774,15 @@ for (const sh of SHS) {
     expect(r.out).toBe("Wrote ~/.bubo-completion.zsh and added it to ~/.zsh/.zshrc.\nOpen a new terminal to use it.\n");
     expect(readFileSync(join(h, ".zsh/.zshrc"), "utf8")).toBe("source ~/.bubo-completion.zsh\n");
     expect(filesUnder(h)).toEqual([".bubo-completion.zsh", ".zsh/.zshrc"]);
+  });
+  t("zsh: a $ZDOTDIR that does not exist yet is made for its .zshrc", () => {
+    const h = fresh();
+    const r = install(h, installer(["zsh"]), { ZDOTDIR: join(h, "cfg/zsh") });
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(r.out).toBe("Wrote ~/.bubo-completion.zsh and added it to ~/cfg/zsh/.zshrc.\nOpen a new terminal to use it.\n");
+    expect(readFileSync(join(h, "cfg/zsh/.zshrc"), "utf8")).toBe("source ~/.bubo-completion.zsh\n");
+    expect(filesUnder(h)).toEqual([".bubo-completion.zsh", "cfg/zsh/.zshrc"]);
   });
   t("fish: the script goes under $XDG_CONFIG_HOME, named in full when it is outside $HOME", () => {
     const h = fresh();

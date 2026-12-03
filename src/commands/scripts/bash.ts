@@ -223,7 +223,7 @@ _bubo_values() {
 # Walk the words after the host through the data, as the server's
 # __complete does, and collect what fits at the cursor in _bubo_out.
 _bubo_candidates() {
-  local path='' command=0 positionals=0 awaiting=0 pending='' i=0 w flag n
+  local path='' argpath='' command=0 positionals=0 awaiting=0 pending='' i=0 w flag n
   _bubo_out=()
   while [ "$i" -lt "\${#_bubo_rest[@]}" ]; do
     w=\${_bubo_rest[i]}; i=$((i + 1))
@@ -237,6 +237,9 @@ _bubo_candidates() {
       if [ "$command" = 1 ]; then
         _bubo_rows "$path" f
         if _bubo_index "$w" && [ -n "\${_bubo_rv[_bubo_k]}" ]; then awaiting=1; pending=\${_bubo_rv[_bubo_k]}; fi
+        # A flag that changes what the arguments are: from here on they are the ones listed under it.
+        _bubo_rows "$path" w
+        if _bubo_index "\${w%%=*}"; then argpath="$path \${w%%=*}"; fi
       fi
       continue
     fi
@@ -262,7 +265,7 @@ _bubo_candidates() {
     for w in \${_bubo_rn[@]+"\${_bubo_rn[@]}"}; do _bubo_offer "$w"; done
   fi
   if [ "$command" = 1 ]; then
-    _bubo_rows "$path" a
+    _bubo_rows "\${argpath:-$path}" a
     n=\${#_bubo_rn[@]}
     if [ "$positionals" -lt "$n" ]; then _bubo_values "\${_bubo_rv[positionals]}"
     elif [ "$n" -gt 0 ] && [ "\${_bubo_rs[n-1]}" = repeat ]; then _bubo_values "\${_bubo_rv[n-1]}"

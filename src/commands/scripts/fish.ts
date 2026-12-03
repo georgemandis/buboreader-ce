@@ -180,6 +180,7 @@ end
 # __complete does, and print what fits at the cursor.
 function __bubo_candidates
     set -l path ''
+    set -l argpath ''
     set -l command 0
     set -l positionals 0
     set -l awaiting 0
@@ -200,6 +201,12 @@ function __bubo_candidates
                     set awaiting 1
                     set pending $v[2]
                 end
+            end
+            # A flag that changes what the arguments are: from here on they are the ones listed under it.
+            if test $command = 1
+                set -l name (string replace -r '=.*' '' -- $word)
+                set -l changes (__bubo_rows $path w $name)
+                set -q changes[1]; and set argpath "$path $name"
             end
             continue
         end
@@ -239,7 +246,12 @@ function __bubo_candidates
         end
     end
     if test $command = 1
-        set -l args (__bubo_rows $path a)
+        set -l args
+        if test -n "$argpath"
+            set args (__bubo_rows $argpath a)
+        else
+            set args (__bubo_rows $path a)
+        end
         set -l n (count $args)
         if test $positionals -lt $n
             set -l v (string split \t -- $args[(math $positionals + 1)])
