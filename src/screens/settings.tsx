@@ -109,6 +109,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
   const [nameKey, setNameKey] = useState(0);
   const displayName = useMemo(() => q.getDisplayName(db, userId), [db, userId, nameKey]);
   const [extraTick, setExtraTick] = useState(0);   // a row the edition changed in place
+  const [said, setSaid] = useState<string | null>(null);   // a line one of the edition's views left on its way back (what it saved)
   const [updateStatus, setUpdateStatus] = useState("");
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const { columns, rows: termRows } = useTerminalSize();
@@ -154,6 +155,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
   const selectedPos = Math.max(0, menuItems.findIndex(r => r.key === selectedKey));
   const selectedIndex = menuItems[selectedPos]?.i ?? 1;
   const move = (dir: 1 | -1) => {
+    setSaid(null);
     const next = menuItems[Math.max(0, Math.min(menuItems.length - 1, selectedPos + dir))];
     if (next) setSelectedKey(next.key);
   };
@@ -162,6 +164,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
     const row = rows[index];
     if (!row || row.kind !== "row") return;
     const item = row;
+    setSaid(null);
     if (item.key === "stats") setView("stats");
     if (item.key === "about") setView("about");
     if (item.key === "whatsnew") setView("whatsnew");
@@ -266,7 +269,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
   }
 
   if (extraView && settingsViews[extraView]) {
-    return settingsViews[extraView]!({ db, userId, ctx, onBack: () => setView("menu"), env: feedbackEnv });
+    return settingsViews[extraView]!({ db, userId, ctx, onBack: line => { setSaid(line ?? null); setView("menu"); }, env: feedbackEnv });
   }
 
   if (view === "owl") {
@@ -319,6 +322,7 @@ export function SettingsScreen({ db, userId, onBack, onUpdate, initialView, text
         <Box marginTop={1}>
           <Text dimColor>{selectedRow?.kind === "row" ? selectedRow.hint ?? " " : " "}</Text>
         </Box>
+        {said ? <Text color={theme.success}>{said}</Text> : null}
       </Box>
     </Box>
   );

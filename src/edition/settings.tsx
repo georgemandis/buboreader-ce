@@ -10,7 +10,7 @@ export interface SettingsRow { key: string; label: string; hint: string; after: 
 export function settingsRows(_db: Database, _userId: string, _ctx: SessionContext): SettingsRow[] { return []; }
 export function activateSetting(_key: string, _db: Database, _userId: string, _ctx: SessionContext): boolean { return false; }
 
-export interface SettingsViewProps { db: Database; userId: string; ctx: SessionContext; onBack: () => void; env?: Record<string, string | undefined> }
+export interface SettingsViewProps { db: Database; userId: string; ctx: SessionContext; onBack: (said?: string) => void; env?: Record<string, string | undefined> }
 export const settingsViews: Record<string, (p: SettingsViewProps) => React.ReactElement> = {};
 
 export function ownOwlAllowed(_db: Database, _userId: string, _ctx: SessionContext): boolean { return true; }
