@@ -77,7 +77,7 @@ The container runs the server and a cron job that fetches feeds every 30 minutes
 
 ### Without Docker
 
-Requires [Go](https://go.dev/) 1.25 or later and Bun 1.0 or later.
+Requires [Go](https://go.dev/) 1.26 or later and Bun 1.0 or later.
 
 ```bash
 ./build.sh
@@ -111,6 +111,7 @@ To run an open server that accepts any key, set `BUBO_ALLOW_ANY_KEY=1`. Each new
 | `BUBO_COMPLETE_BINARY` | `bubo-complete` beside the TUI binary | The small binary that answers Tab completion. If it is missing the TUI binary answers, a little slower |
 | `BUBO_HOST_KEY` | unset | The server's ed25519 host key in PEM form. When unset, the key is read from (or created at) `.ssh/id_ed25519` |
 | `BUBO_MAX_SESSIONS` | from RAM | How many interactive sessions run at once. Each one is a Bun process of about 150 MB, so the default is worked out from the machine's memory |
+| `BUBO_PQ` | `warn` | What happens to an SSH client that does not take the post-quantum key exchange (`mlkem768x25519-sha256`; OpenSSH 9.9 and later do). `warn`: it is let in and the server's log says so. `require`: it is refused with a line saying what to update. `off`: nothing |
 | `BUBO_METRICS_ADDR` | unset | An address such as `127.0.0.1:9100` to serve Prometheus metrics at `/metrics` |
 | `BUBO_ALLOW_PRIVATE_ADDRESSES` | off | `1` lets the server fetch feeds, OPML files and images from private network addresses (your home network, `localhost`). Off, it fetches only public addresses, which is what an open or shared server wants |
 | `BUBO_CONNECT` | `ssh bubo` | How readers reach this server, for example `ssh -p 2222 bubo.example.com`. The help, the agent guide and the restart notice show it |

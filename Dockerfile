@@ -14,7 +14,7 @@ RUN cd src && NODE_ENV=production bun build --compile complete-entry.ts --outfil
 RUN cd worker && NODE_ENV=production bun build --compile fetch-feeds.ts --outfile ../bubo-worker
 
 # Stage 2: build the SSH server
-FROM golang:1.25 AS server-build
+FROM golang:1.26 AS server-build
 WORKDIR /build
 COPY server/ ./
 RUN go mod download && go build -o bubo-server .

@@ -218,6 +218,16 @@ func tuiMiddleware() wish.Middleware {
 				connMu.Unlock()
 			}()
 
+			// A client that did not take the post-quantum key exchange (pq.go).
+			kex := sessionKex(s)
+			if turnAway, note := pqRefuses(pqModeFrom(os.Getenv(pqEnv), pqWarn), kex); note {
+				log.Warn("connection without post-quantum key exchange", "kex", kex, "client", s.Context().ClientVersion(), "refused", turnAway)
+				if turnAway {
+					refuse(s, cmdArgs, pqRefusal)
+					return
+				}
+			}
+
 			if s.PublicKey() == nil {
 				refuse(s, cmdArgs, "A public key is required. Connect with: ssh -i ~/.ssh/id_ed25519 <this server>")
 				return

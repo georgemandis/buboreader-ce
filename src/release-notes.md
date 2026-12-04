@@ -5,6 +5,11 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.30.3 — 2026-12-04
+
+- The server logs any client that connects without a post-quantum key exchange (OpenSSH before 9.9). Set `BUBO_PQ=require` to refuse those clients with a line saying what to update, or `BUBO_PQ=off` to stop the log line.
+- Building the server now needs Go 1.26.
+
 ## 0.30.2 — 2026-12-04
 
 - Nothing you will notice.
