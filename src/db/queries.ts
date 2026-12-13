@@ -605,7 +605,21 @@ export function setUserSetting(db: Database, userId: string, key: string, value:
   );
 }
 
-export function pruneOldItems(db: Database, maxAgeDays: number = 90): number {
+/** How long an unstarred post is kept, by its date: pruneOldItems deletes what is older. */
+export const KEEP_DAYS = 90;
+
+/**
+ * The items of a fetched feed that are inside the keep window. A feed that
+ * still lists older posts would otherwise have them inserted on every fetch
+ * and deleted again by the next prune. Undated items stay; so does anything
+ * whose date cannot be read.
+ */
+export function withinKeep<T extends { pubDate: string }>(items: T[], now: Date = new Date()): T[] {
+  const cutoff = now.getTime() - KEEP_DAYS * 86400_000;
+  return items.filter(item => !(Date.parse(item.pubDate) < cutoff));
+}
+
+export function pruneOldItems(db: Database, maxAgeDays: number = KEEP_DAYS): number {
   // Items older than maxAgeDays that nobody has starred. Read-only state rows
   // reference these items (user_item_state.item_id → feed_items.id with
   // foreign_keys=ON), so they must go first or the delete fails.

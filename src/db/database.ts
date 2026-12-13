@@ -21,15 +21,16 @@ type Migration = (db: Database) => void;
  * several processes do it at the same moment (the session hosts, on every
  * deploy). Shared by the main database and the history database.
  */
-export function prepareDatabase(db: Database, steps: Migration[], beforeMigrating?: () => void): void {
+export function prepareDatabase(db: Database, steps: Migration[], beforeMigrating?: () => void, openingWaitMs = OPENING_BUSY_TIMEOUT_MS): void {
   // busy_timeout must come first: switching to WAL needs a lock, and when two
   // processes (e.g. concurrent billing-event webhooks) open the DB at the same
   // moment, the second fails immediately with SQLITE_BUSY ("database is
   // locked") unless a busy handler is already installed.
   // While opening, wait patiently whatever the process: another one may be
   // part-way through a migration, and nobody is reading yet.
-  db.run(`PRAGMA busy_timeout=${Math.max(runtime.busyTimeoutMs, OPENING_BUSY_TIMEOUT_MS)}`);
-  switchToWal(db);
+  // A caller that cannot afford to (ops.db in a session host) gives a shorter wait.
+  db.run(`PRAGMA busy_timeout=${Math.max(runtime.busyTimeoutMs, openingWaitMs)}`);
+  switchToWal(db, openingWaitMs);
   beforeMigrating?.();
 
   db.run(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
@@ -37,13 +38,20 @@ export function prepareDatabase(db: Database, steps: Migration[], beforeMigratin
   applyPendingMigrations(db, current?.v ?? 0, steps);
 
   db.run(`PRAGMA busy_timeout=${runtime.busyTimeoutMs}`);   // 5 s alone; 250 ms in a session host, where the wait is everyone's
+  // The hosted server: fsync at checkpoints, not at every commit, so a write
+  // does not hold the event loop on the disk. WAL mode stays consistent; a
+  // power loss can roll back the last commits (Litestream's tips recommend it).
+  // wal_autocheckpoint stays at SQLite's default: the server can run without
+  // Litestream (no credentials, or between its restarts), and then nothing
+  // else would checkpoint the WAL.
+  if (runtime.syncNormal) db.run("PRAGMA synchronous=NORMAL");
 }
 
 // On a brand-new file, several processes switching to WAL at once collide, and
 // SQLite reports that one straight away without consulting the busy timeout.
 // So wait and try again. On a database already in WAL this is a no-op.
-function switchToWal(db: Database): void {
-  const deadline = Date.now() + OPENING_BUSY_TIMEOUT_MS;
+function switchToWal(db: Database, waitMs = OPENING_BUSY_TIMEOUT_MS): void {
+  const deadline = Date.now() + waitMs;
   for (;;) {
     try {
       db.run("PRAGMA journal_mode=WAL");

@@ -291,6 +291,8 @@ func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
 	} else {
 		stats.cliCommand("")
 	}
+	// A command left waiting on a client that has gone is ended too; the line names who and what.
+	typed := keepConnAlive(s.Context(), "command", "user", userId, "command", loggedCommand(cmdArgs))
 	if ok, msg := cliCommandAllowed(cmdArgs); !ok {
 		fmt.Fprintln(s.Stderr(), msg)
 		s.Exit(1)
@@ -309,7 +311,7 @@ func handleCliMode(s ssh.Session, userId string, cmdArgs []string) {
 	// `ssh host export` never does — so the session would hang after producing
 	// its output. Piping input (`… | ssh host import`) still closes stdin at EOF.
 	if commandReadsStdin(cmdArgs) {
-		cmd.Stdin = s
+		cmd.Stdin = typedReader{r: s, typed: typed} // piped input counts as an answer to the keepalive
 	}
 
 	// Copy the child's stdout to the session through an explicit pipe rather
@@ -409,6 +411,8 @@ func handleInteractiveMode(s ssh.Session, userId string) {
 		return
 	}
 
+	// A reader whose network has gone is noticed and the session ended (keepalive.go); their typing counts as an answer.
+	typed := keepConnAlive(s.Context(), "tui", "user", userId)
 	stats.sessionStarted()
 	sessionStart := time.Now()
 	defer func() { stats.sessionEnded(time.Since(sessionStart)) }()
@@ -442,7 +446,7 @@ func handleInteractiveMode(s ssh.Session, userId string) {
 		}
 	}()
 
-	go func() { io.Copy(ptmx, s) }()
+	go func() { io.Copy(ptmx, typedReader{r: s, typed: typed}) }()
 	io.Copy(s, ptmx)
 
 	done := make(chan error, 1)

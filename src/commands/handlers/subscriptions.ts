@@ -34,7 +34,7 @@ export async function runAdd({ db, userId, ctx, args, flags }: Invocation): Prom
       result = await fetchFeed(feedUrl);
       if (result.feed) {
         const feedId = q.addFeed(db, userId, feedUrl, result.feed.title, result.feed.siteUrl, category);
-        q.upsertFeedItems(db, feedId, result.feed.items);
+        q.upsertFeedItems(db, feedId, q.withinKeep(result.feed.items));
         q.updateFeedMeta(db, feedId, {
           lastFetched: new Date().toISOString(),
           lastError: null,
@@ -52,7 +52,7 @@ export async function runAdd({ db, userId, ctx, args, flags }: Invocation): Prom
   }
 
   const feedId = q.addFeed(db, userId, url, result.feed.title, result.feed.siteUrl, category);
-  q.upsertFeedItems(db, feedId, result.feed.items);
+  q.upsertFeedItems(db, feedId, q.withinKeep(result.feed.items));
   q.updateFeedMeta(db, feedId, {
     lastFetched: new Date().toISOString(),
     lastError: null,

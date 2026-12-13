@@ -5,6 +5,11 @@
      (Settings → What's new, `bubo whatsnew`). A test fails if the current
      version has no section. -->
 
+## 0.30.4 — 2026-12-13
+
+- The server checks every connection every 15 seconds and closes one that stops answering, so a reader whose network has gone no longer leaves a session (or a command waiting on input) hanging. The log line names who and what. The README and help suggest `ServerAliveInterval 15` in readers' ssh config.
+- A feed that keeps listing posts older than the 90 days kept no longer has them inserted and pruned again on every fetch.
+
 ## 0.30.3 — 2026-12-04
 
 - The server logs any client that connects without a post-quantum key exchange (OpenSSH before 9.9). Set `BUBO_PQ=require` to refuse those clients with a line saying what to update, or `BUBO_PQ=off` to stop the log line.

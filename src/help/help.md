@@ -26,6 +26,8 @@ Everywhere: `j`/`k` or arrows move, `Enter` opens (`o` too, in post lists), `Esc
 
 Every command works locally as `bubo <command>` or over SSH as `{{connect}} <command>`. Over SSH your key is your account, so there is nothing to log in to.
 
+The server checks every 15 seconds that your connection is still there and ends a session whose connection has gone. To have your own ssh notice a dead connection as fast, add `ServerAliveInterval 15` to the host's entry in `~/.ssh/config`.
+
 ```
 {{connect}} list                      # your feeds
 {{connect}} add https://example.com   # add a feed (finds the RSS link for you)

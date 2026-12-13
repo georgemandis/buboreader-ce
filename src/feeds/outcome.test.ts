@@ -205,3 +205,22 @@ describe("review fixes", () => {
     opsFor(db).run("PRAGMA query_only = 0");
   });
 });
+
+describe("posts past the keep window", () => {
+  // A feed that still lists posts older than pruneOldItems keeps must not bring them back each run, only for the prune to delete them again.
+  const dated = (...pubDates: string[]): FetchResult => ({ ...ok(0), feed: { title: "T", siteUrl: null, items: pubDates.map((pubDate, i) => ({ guid: `d${i}`, title: `d${i}`, link: `https://x/d${i}`, content: "", summary: "", pubDate, author: "", imageUrl: null })) } });
+  test("a fetch skips posts older than the keep window and keeps the rest, undated ones included", () => {
+    const o = recordFetchOutcome(db, feedId, dated("2026-07-01T00:00:00Z", "2026-10-30T00:00:00Z", ""), "worker", at(0));
+    expect(o.newItems).toBe(2);
+    expect((db.query("SELECT guid FROM feed_items ORDER BY guid").all() as { guid: string }[]).map(r => r.guid)).toEqual(["d1", "d2"]);
+  });
+  test("what the prune removed does not come back on the next fetch", () => {
+    const now = new Date();
+    const old = new Date(now.getTime() - 100 * 86400_000).toISOString();
+    const fresh = new Date(now.getTime() - 86400_000).toISOString();
+    q.upsertFeedItems(db, feedId, dated(old, fresh).feed!.items);   // as before the fix: the old post got in
+    expect(q.pruneOldItems(db)).toBe(1);
+    expect(recordFetchOutcome(db, feedId, dated(old, fresh), "worker", now).newItems).toBe(0);
+    expect(q.pruneOldItems(db)).toBe(0);
+  });
+});

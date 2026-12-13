@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import type { FetchResult } from "./fetcher";
 import { classifyFailure, hostOf, type FailureKind } from "./failure-kind";
 import { opsFor } from "../db/ops";
-import { upsertFeedItems, updateFeedMeta, withBusyRetry } from "../db/queries";
+import { upsertFeedItems, updateFeedMeta, withBusyRetry, withinKeep } from "../db/queries";
 import type { SERVICE } from "../edition/identity";
 
 // ops.db is history: a write that fails is logged and skipped, never allowed
@@ -83,7 +83,7 @@ function recordInTransaction(db: Database, feedId: number, result: FetchResult, 
     // Nor is a redirect followed onto a URL that carries credentials: nothing stores those (feeds/authenticated.ts).
     const newUrl = result.redirectedUrl && !taken && !hasCredentials(result.redirectedUrl) ? result.redirectedUrl : undefined;
     if (!newUrl) host = hostOf(row.url);
-    if (result.feed) newItems = upsertFeedItems(db, feedId, result.feed.items);
+    if (result.feed) newItems = upsertFeedItems(db, feedId, withinKeep(result.feed.items, now));
     updateFeedMeta(db, feedId, { lastFetched: t, lastError: null, etag: result.etag, lastModified: result.lastModified, url: newUrl });
     const revive = row.fetch_state !== "live";
     db.run(`UPDATE feeds SET last_success_at = ?, failing_since = NULL, fail_count = 0, last_error_kind = NULL, backoff_until = NULL,

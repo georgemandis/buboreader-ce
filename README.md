@@ -131,7 +131,10 @@ Every command works locally as `bubo <command>` or over SSH. The help and the ag
 Host bubo
   HostName bubo.example.com
   Port 2222
+  ServerAliveInterval 15
 ```
+
+`ServerAliveInterval 15` makes your ssh notice a dead connection as quickly as the server does: it checks each connection every 15 seconds and closes one that stops answering.
 
 Or set `BUBO_CONNECT` on the server to however your readers connect.
 
