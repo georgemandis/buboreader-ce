@@ -24,3 +24,18 @@ index 0a93764d37106855fbca4d1bc3bf2371949b82c9..9c4d5366055f7b6121de53b7e9c3c5c3
      const handleReadable = useCallback(() => {
          clearPendingInputFlush();
          let chunk;
+diff --git a/build/input-parser.js b/build/input-parser.js
+--- a/build/input-parser.js
++++ b/build/input-parser.js
+@@ -85,6 +85,11 @@
+             return 'pending';
+         }
+         if (doubleEscapeSequence) {
++            // bubo patch: Escape just before a paste (both in one read) is the Escape key and then the paste, not
++            // Alt+(paste start): read as that, the paste had no start and its end marker reached the app as the text "[201~"
++            if (doubleEscapeSequence.sequence === escape + pasteStart) {
++                return { sequence: escape, nextIndex: escapeIndex + 1 };
++            }
+             return doubleEscapeSequence;
+         }
+         return {

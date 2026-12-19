@@ -88,3 +88,13 @@ test("one step is one grapheme: an emoji, a flag or an accent is never split", (
     }
   }
 });
+
+test("an escape sequence in text that arrives at once goes whole: no [6~ or [201~ is left in the field", () => {
+  const at = (input: string) => editLine({ value: "", cursor: 0 }, input, {} as Key);
+  expect(at("ab\x1b[6~cd").value).toBe("abcd");                 // Page Down typed with the text
+  expect(at("\x1b[200~one\x1b[201~").value).toBe("one");        // a paste's own markers
+  expect(at("x\x1b[31mred\x1b[0m").value).toBe("xred");         // a colour
+  expect(at("a\x1b[1;5Cb").value).toBe("ab");                   // Ctrl+Right
+  expect(at("t\x1b]0;title\x07u").value).toBe("tu");            // a window title
+  expect(at("é\x1b").value).toBe("é");                          // a lone ESC at the end
+});

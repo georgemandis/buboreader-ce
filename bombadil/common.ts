@@ -42,6 +42,22 @@ export const neverBlank = always(eventually(() => anyRow((r) => r.trim() !== "")
 const settled = () => (screen.current[0] ?? "").startsWith(" Bubo ") || anyRow((r) => r.includes("Make this window"));
 export const headerOnTop = always(eventually(settled).within(3, "seconds"));
 
+/**
+ * No escape sequence is left on screen as text: a key that arrives with others (a paste, a slow link) is either a key or
+ * gone, never its tail ("[6~" from Page Down, "[200~" from a paste's start). Only remnants of three or more characters
+ * are looked for: the specs type single keys like "[" and "A" side by side, which a person may type too.
+ */
+const REMNANT = /\[(?:[0-9]{1,3}(?:;[0-9]+)*~|1;[0-9][A-DHF])/;
+/** The app has drawn its first frame (before it, the terminal echoes keys typed while start.sh seeds, as ^[[6~). */
+const appDrawn = () => (screen.current[0] ?? "").startsWith(" Bubo ");
+export const noEscapeRemnants = always(() => !appDrawn() || !anyRow((r) => REMNANT.test(r)));
+
+/** The rows of the screen now (for the specs' own properties). */
+export const rows = (): string[] => screen.current;
+
+/** A property that must hold once the screen has settled: within `seconds` of any state, some state has it. */
+export const settles = (holds: () => boolean, seconds = 2) => always(eventually(holds).within(seconds, "seconds"));
+
 // --- Actions --------------------------------------------------------------
 
 /** One key from `keys`, each as likely as the others. */

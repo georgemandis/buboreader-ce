@@ -24,6 +24,8 @@ export interface LineResult extends LineState { handled: boolean }
 // combining accent, a flag. One step left or right, and one Backspace or
 // Ctrl-D, is one grapheme, so a field never splits a character in half and
 // shows (or saves) a lone surrogate as U+FFFD.
+/** ESC and the sequence it starts: a CSI (arrows, Page Down, a paste's markers, colours) or an OSC string up to its end. A lone ESC is dropped with the other control characters. */
+const ESCAPE_SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?)/g;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const boundaries = (s: string): number[] => { const b = [0]; for (const g of segmenter.segment(s)) b.push(g.index + g.segment.length); return b; };
 const prevGrapheme = (s: string, i: number) => { let p = 0; for (const b of boundaries(s)) { if (b >= i) break; p = b; } return p; };
@@ -67,9 +69,11 @@ export function editLine(state: LineState, input: string, key: LineKey, opts: { 
     if (input === "f") return done(value, wordRight(value, cursor));
     return pass;
   }
-  // `input` may hold several characters at once (pasted text); keep the printable ones.
-  // Line breaks and tabs inside a paste separate things (several URLs, one per line): one space each.
-  let text = input.replace(/[\r\n\t]+/g, " ").replace(/[\x00-\x1f\x7f]/g, "");   // Enter and Tab themselves never get here: they are keys, returned above
+  // `input` may hold several characters at once (pasted text, or keys that arrived together); keep the printable ones.
+  // An escape sequence among them (an arrow or Page Down typed with the text, a paste's own markers, a colour) goes
+  // whole: dropping only its ESC would leave "[6~" or "[201~" in the field. Line breaks and tabs inside a paste
+  // separate things (several URLs, one per line): one space each.
+  let text = input.replace(ESCAPE_SEQUENCE, "").replace(/[\r\n\t]+/g, " ").replace(/[\x00-\x1f\x7f]/g, "");   // Enter and Tab themselves never get here: they are keys, returned above
   if (!text) return pass;
   if (opts.max !== undefined) text = fit(text, opts.max - value.length);
   return done(value.slice(0, cursor) + text + value.slice(cursor), cursor + text.length);
