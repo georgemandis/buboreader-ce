@@ -62,3 +62,39 @@ test("a limit stops typing and trims a paste; a cursor past the end is pulled ba
   expect(editLine(at("abcde"), "f", K({}), { max: 5 })).toEqual({ value: "abcde", cursor: 5, handled: true });
   expect(editLine({ value: "ab", cursor: 9 }, "c", K({}))).toEqual({ value: "abc", cursor: 3, handled: true });
 });
+// Found by Bombadil (bombadil/README.md): typing 🎑, then ← and A, drew "\uFFFDA\uFFFD".
+test("one step is one grapheme: an emoji, a flag or an accent is never split", () => {
+  const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  expect(run(at("a🎑"), ["", { leftArrow: true }], ["A"])).toEqual({ value: "aA🎑", cursor: 2 });
+  expect(run(at("🎑b", 0), ["", { rightArrow: true }]).cursor).toBe(2);
+  expect(run(at("a🎑"), ["b", { ctrl: true }]).cursor).toBe(1);
+  expect(run(at("🎑", 0), ["f", { ctrl: true }]).cursor).toBe(2);
+  expect(run(at("a🎑"), ["", { backspace: true }])).toEqual({ value: "a", cursor: 1 });
+  expect(run(at("🎑a", 0), ["d", { ctrl: true }])).toEqual({ value: "a", cursor: 0 });
+  // A family joined by ZWJ, a flag and a combining accent are each one step.
+  const family = "👨‍👩‍👧";
+  expect(run(at(`x${family}`), ["", { leftArrow: true }]).cursor).toBe(1);
+  expect(run(at("🇯🇵"), ["", { backspace: true }]).value).toBe("");
+  expect(run(at("e\u0301"), ["", { backspace: true }]).value).toBe("");
+  // A cursor handed in mid-character is moved back onto its start.
+  expect(editLine({ value: "🎑", cursor: 1 }, "A", K({}))).toEqual({ value: "A🎑", cursor: 1, handled: true });
+  // A limit trims a paste at a whole character.
+  expect(editLine(at("abcd"), "🎑", K({}), { max: 5 }).value).toBe("abcd");
+  for (const v of ["a🎑b", family, "🇯🇵x"]) {
+    let s = at(v);
+    for (const key of [{ leftArrow: true }, { backspace: true }, { rightArrow: true }, { leftArrow: true }, { leftArrow: true }]) {
+      s = run(s, ["", key]); s = run(s, ["Z"]);
+      expect(lone.test(s.value)).toBe(false);
+    }
+  }
+});
+
+test("an escape sequence in text that arrives at once goes whole: no [6~ or [201~ is left in the field", () => {
+  const at = (input: string) => editLine({ value: "", cursor: 0 }, input, {} as LineKey);
+  expect(at("ab\x1b[6~cd").value).toBe("abcd");                 // Page Down typed with the text
+  expect(at("\x1b[200~one\x1b[201~").value).toBe("one");        // a paste's own markers
+  expect(at("x\x1b[31mred\x1b[0m").value).toBe("xred");         // a colour
+  expect(at("a\x1b[1;5Cb").value).toBe("ab");                   // Ctrl+Right
+  expect(at("t\x1b]0;title\x07u").value).toBe("tu");            // a window title
+  expect(at("é\x1b").value).toBe("é");                          // a lone ESC at the end
+});
