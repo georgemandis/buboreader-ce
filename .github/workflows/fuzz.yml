@@ -1,0 +1,41 @@
+name: fuzz
+
+# Bombadil drives the real TUI in a terminal with random keys, pastes, clicks
+# and resizes, and checks bombadil/spec.ts's properties after every step
+# (bombadil/README.md). Not on pull requests: it runs for minutes, not seconds.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"   # nightly, a longer run
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to fuzz, in minutes
+        default: "10"
+
+jobs:
+  bombadil:
+    name: Bombadil
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+        working-directory: src
+      - name: Fuzz
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then LIMIT=30m
+          elif [ -n "${{ github.event.inputs.minutes }}" ]; then LIMIT="${{ github.event.inputs.minutes }}m"
+          else LIMIT=5m; fi
+          BOMBADIL_ARGS=--swarm scripts/fuzz.sh "$LIMIT" 2
+      - name: Keep the traces of a violation
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bombadil-traces
+          path: fuzz-out/
+          retention-days: 14

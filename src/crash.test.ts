@@ -17,7 +17,7 @@ test("installCrashGuard unmounts, restores the terminal, prints the lines once, 
   handler(new Error("database is locked"));
   handler(new Error("second"));
   expect(unmounts).toBe(1); expect(exits).toEqual([1]);
-  expect(out.join("")).toBe("\x1b[?1049l\x1b[?25hBubo hit an error and had to close: database is locked.\nReconnect: ssh reader.example\n");
+  expect(out.join("")).toBe("\x1b[?1049l\x1b[?7h\x1b[?25hBubo hit an error and had to close: database is locked.\nReconnect: ssh reader.example\n");
   expect(logs[0]).toContain("crash: Error: database is locked");
   uninstall();
   expect(process.listenerCount("uncaughtException")).toBe(before);

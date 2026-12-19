@@ -22,7 +22,7 @@ export function installCrashGuard(opts: { host: string | null; unmount?: () => v
     if (done) return;
     done = true;
     try { opts.unmount?.(); } catch {}
-    write("\x1b[?1049l\x1b[?25h");   // leave the alternate screen, show the cursor
+    write("\x1b[?1049l\x1b[?7h\x1b[?25h");   // leave the alternate screen, line wrap back on, show the cursor
     write(crashLines(err, opts.host).join("\n") + "\n");
     log(`crash: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
     exit(1);

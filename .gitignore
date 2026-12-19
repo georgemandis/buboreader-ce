@@ -12,3 +12,7 @@ server/bubo-server
 server/.ssh/
 server/data/
 *.epub
+
+# Bombadil (scripts/fuzz.sh)
+.bombadil/
+fuzz-out/

@@ -19,29 +19,43 @@ export interface LineKey {
 }
 export interface LineResult extends LineState { handled: boolean }
 
+// The cursor is a code-unit offset into `value`, but it only ever rests between
+// graphemes: an emoji (two code units, or many joined by ZWJ), a letter with a
+// combining accent, a flag. One step left or right, and one Backspace or
+// Ctrl-D, is one grapheme, so a field never splits a character in half and
+// shows (or saves) a lone surrogate as U+FFFD.
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const boundaries = (s: string): number[] => { const b = [0]; for (const g of segmenter.segment(s)) b.push(g.index + g.segment.length); return b; };
+const prevGrapheme = (s: string, i: number) => { let p = 0; for (const b of boundaries(s)) { if (b >= i) break; p = b; } return p; };
+const nextGrapheme = (s: string, i: number) => { for (const b of boundaries(s)) if (b > i) return b; return s.length; };
+/** The cursor moved back onto the grapheme boundary at or before it: for a caller that keeps a column from another line. */
+export const snap = (s: string, i: number) => { let p = 0; for (const b of boundaries(s)) { if (b > i) break; p = b; } return p; };
+/** At most `n` code units of `s`, cut at a grapheme boundary. */
+const fit = (s: string, n: number) => s.slice(0, snap(s, Math.max(0, n)));
+
 const wordLeft = (s: string, i: number) => { while (i > 0 && /\s/.test(s[i - 1]!)) i--; while (i > 0 && !/\s/.test(s[i - 1]!)) i--; return i; };
 const wordRight = (s: string, i: number) => { while (i < s.length && /\s/.test(s[i]!)) i++; while (i < s.length && !/\s/.test(s[i]!)) i++; return i; };
 
 export function editLine(state: LineState, input: string, key: LineKey, opts: { max?: number } = {}): LineResult {
   const value = state.value;
-  const cursor = Math.max(0, Math.min(state.cursor, value.length));
+  const cursor = snap(value, Math.max(0, Math.min(state.cursor, value.length)));
   const done = (v: string, c: number): LineResult => ({ value: v, cursor: c, handled: true });
   const pass: LineResult = { value, cursor: state.cursor, handled: false };
 
   if (key.return || key.escape || key.tab || key.upArrow || key.downArrow || key.pageUp || key.pageDown) return pass;
   if (key.home) return done(value, 0);
   if (key.end) return done(value, value.length);
-  if (key.leftArrow) return done(value, key.ctrl || key.meta ? wordLeft(value, cursor) : Math.max(0, cursor - 1));
-  if (key.rightArrow) return done(value, key.ctrl || key.meta ? wordRight(value, cursor) : Math.min(value.length, cursor + 1));
+  if (key.leftArrow) return done(value, key.ctrl || key.meta ? wordLeft(value, cursor) : prevGrapheme(value, cursor));
+  if (key.rightArrow) return done(value, key.ctrl || key.meta ? wordRight(value, cursor) : nextGrapheme(value, cursor));
   // Terminals send either code for the Backspace key; both delete backward.
-  if (key.backspace || key.delete) return cursor === 0 ? done(value, 0) : done(value.slice(0, cursor - 1) + value.slice(cursor), cursor - 1);
+  if (key.backspace || key.delete) { if (cursor === 0) return done(value, 0); const p = prevGrapheme(value, cursor); return done(value.slice(0, p) + value.slice(cursor), p); }
   if (key.ctrl) {
     switch (input) {
       case "a": return done(value, 0);
       case "e": return done(value, value.length);
-      case "b": return done(value, Math.max(0, cursor - 1));
-      case "f": return done(value, Math.min(value.length, cursor + 1));
-      case "d": return done(value.slice(0, cursor) + value.slice(cursor + 1), cursor);
+      case "b": return done(value, prevGrapheme(value, cursor));
+      case "f": return done(value, nextGrapheme(value, cursor));
+      case "d": return done(value.slice(0, cursor) + value.slice(nextGrapheme(value, cursor)), cursor);
       case "k": return done(value.slice(0, cursor), cursor);
       case "u": return done(value.slice(cursor), 0);
       case "w": { const start = wordLeft(value, cursor); return done(value.slice(0, start) + value.slice(cursor), start); }
@@ -57,6 +71,6 @@ export function editLine(state: LineState, input: string, key: LineKey, opts: { 
   // Line breaks and tabs inside a paste separate things (several URLs, one per line): one space each.
   let text = input.replace(/[\r\n\t]+/g, " ").replace(/[\x00-\x1f\x7f]/g, "");   // Enter and Tab themselves never get here: they are keys, returned above
   if (!text) return pass;
-  if (opts.max !== undefined) text = text.slice(0, Math.max(0, opts.max - value.length));
+  if (opts.max !== undefined) text = fit(text, opts.max - value.length);
   return done(value.slice(0, cursor) + text + value.slice(cursor), cursor + text.length);
 }

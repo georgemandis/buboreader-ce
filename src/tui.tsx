@@ -76,7 +76,12 @@ const resumePostId = taken !== null && getUserPost(db, userId, taken) !== null ?
 const notice = startupNotice(null, previousVersion !== null && previousVersion !== VERSION ? updateNotice(VERSION, resumePostId !== null) : null);
 
 const [{ App }, { render }] = await Promise.all([import("./app"), import("ink")]);
-process.stdout.write("\x1b[2J\x1b[H");
+// Clear screen and move cursor to top before rendering. Line wrap off (DECAWM): a line wider than the terminal is cut
+// at the edge, never wrapped onto a row of its own. Ink counts the rows it drew; a wrapped line adds one it does not
+// know of, so the frame scrolls, the header goes off the top and old lines stay behind. That happens for one frame
+// after the window narrows (the old frame is laid out again at the new width before the app redraws at it) and on
+// terminals that draw an emoji wider than string-width says. Found by Bombadil (bombadil/README.md).
+process.stdout.write("\x1b[2J\x1b[H\x1b[?7l");
 
 // A restart of the server ends the session through the App; the two lines go
 // to the normal screen after the alternate one is left.
@@ -90,6 +95,7 @@ crashUnmount = () => instance.unmount();
 instance.waitUntilExit().then(() => {
   process.stdout.write(MOUSE_OFF);
   process.stdout.write("\x1b[?1049l");
+  process.stdout.write("\x1b[?7h");   // line wrap back on
   process.stdout.write("\x1b[?25h");
   if (drained !== null) process.stdout.write(exitLines(drained).join("\n") + "\n");
   closeDatabase(db);
