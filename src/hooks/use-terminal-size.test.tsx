@@ -14,7 +14,7 @@ function mount() {
   const chunks: string[] = [];
   const stdout = Object.assign(new Writable({ write: (c, _e, cb) => { chunks.push(c.toString()); cb(); } }), { columns: 120, rows: 40, isTTY: true });
   const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => {}, ref: () => {}, unref: () => {} });
-  const app = render(<Size />, { stdout: stdout as any, stdin: stdin as any, stderr: stdout as any, patchConsole: false, exitOnCtrlC: false });
+  const app = render(<Size />, { stdout: stdout as any, stdin: stdin as any, stderr: stdout as any, patchConsole: false, exitOnCtrlC: false, interactive: true });
   const resize = (columns: number, rows: number) => { Object.assign(stdout, { columns, rows }); stdout.emit("resize"); };
   return { app, resize, output: () => chunks.join("") };
 }

@@ -88,7 +88,7 @@ holds it. Add to this list when a run finds something, fixed or not.
 
 ### Page Down or an arrow typed in a field among other keys left `[6~` or `[D` in the text (fixed)
 
-- **Property:** `noEscapeRemnants`, found in every Bubo app on 19 December 2026 (first in Bubo Sheets' cell editor).
+- **Property:** `noEscapeRemnants`, found in every Bubo app on 19 December 2026.
 - **Seen:** keys that reach the app in one read (typing fast over SSH, a key held down, a paste followed by an arrow)
   put the end of a key's escape sequence into the field as text: `abc[6~`, `[D`, `[1;5C`.
 - **Cause:** `editLine` in `src/input/line-edit.ts` took a chunk of several keys as text and dropped only its control
