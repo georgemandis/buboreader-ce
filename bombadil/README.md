@@ -27,8 +27,7 @@ bombadil terminal shrink --trace fuzz-out/run-3.bin --property noReplacementChar
   --specification bombadil/spec.ts --columns 100 --rows 30 -- "$PWD/bombadil/start.sh"   # a shorter sequence
 ```
 
-`.github/workflows/fuzz.yml` runs 5 minutes on every push to main, 30 minutes nightly, and any length by hand
-(Actions, fuzz, Run workflow). Not on pull requests: it takes minutes. A failure keeps `fuzz-out/` as an artifact.
+It runs by hand only: this repository's CI does not run it.
 
 ## Files
 
